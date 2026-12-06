@@ -33,6 +33,7 @@ executable ollama-demo
       Paths_ollama_demo
   hs-source-dirs:
       app
+  ghc-options: -threaded
   build-depends:
       base ==4.20.*
     , brick

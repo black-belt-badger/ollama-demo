@@ -8,6 +8,7 @@ library:
 executables:
   ollama-demo:
     main: Main.hs
+    ghc-options: -threaded
     source-dirs: app
     dependencies: [ollama-demo, brick, vty, ollama-client]
 tests:
