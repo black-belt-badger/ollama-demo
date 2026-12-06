@@ -1,0 +1,18 @@
+name: ollama-demo
+version: 0.1.0.0
+license: MIT
+github: black-belt-badger/ollama-demo
+dependencies: [base >= 4.20 && < 4.21]
+library:
+  source-dirs: src
+executables:
+  ollama-demo:
+    main: Main.hs
+    source-dirs: app
+    dependencies: [ollama-demo, brick, vty, ollama-client]
+tests:
+  spec:
+    main: Spec.hs
+    source-dirs: test
+    dependencies: [ollama-demo, hspec]
+    build-tools: [hspec-discover]
