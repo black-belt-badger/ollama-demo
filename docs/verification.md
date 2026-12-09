@@ -15,7 +15,7 @@ pass and forwards the verifier options after `--verify`.
 
 ### Source distribution verification
 
-Use Bash, the usual GNU command-line tools, Python 3.9 or later, Pandoc,
+Use Bash, the usual GNU command-line tools, Pandoc,
 Cabal 3.16.1.0, Stack 3.11.1 and standalone Hpack 0.39.6 on `PATH`.
 The default locked Stack plan uses
 GHC 9.10.3 and LTS 24.67. The CI jobs use GHC 9.10.2 and 9.10.3. To use
@@ -32,8 +32,9 @@ with the tracked Cabal file before Stack runs. It checks the package with
 Cabal, builds the checkout, and runs the package's test suites.
 It then creates Cabal and Stack source distributions and compares each with
 the [source inventory](../ci/sdist-files.txt) and checkout files. It checks
-relative links and heading fragments and runs Cabal checks in the extracted
-Cabal tree. Once both archives match the same checkout inventory and bytes,
+relative links and heading fragments with Pandoc and the Stack snapshot's
+Haskell parser and runs Cabal checks in the extracted Cabal tree. Once both
+archives match the same checkout inventory and bytes,
 it builds and tests that extracted tree using the bundled Stack plan.
 The verifier uses an empty Stack configuration file in place of the user
 and system files and reuses the configured Stack root and dependency cache.

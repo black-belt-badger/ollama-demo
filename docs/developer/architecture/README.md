@@ -29,6 +29,13 @@ and [Ollama API architecture](https://github.com/black-belt-badger/ollama-api/bl
 for library internals. The [coverage table](../coverage.md) maps the other
 workflows to prepared operations.
 
+The ticker handler reads `ticker` from a decoded view of the validated
+argument bytes. A focused API accessor such as `decodeCheckedObject` could
+replace `decode (argumentBytes call)` with `decodeCheckedObject (toolCallArguments call)`.
+Demo uses the pinned `objectEncoding` to share byte extraction with tool
+display. The assistant message replays the original `CheckedObject`, which
+preserves the argument's spacing and key order.
+
 ## Streaming workflow
 
 `run streaming --model MODEL` selects `Demo.Inference.streaming`.

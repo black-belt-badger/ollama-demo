@@ -58,8 +58,7 @@ if [[ -v EXPECTED_SHA ]]; then
 fi
 
 stack_project() {
-  STACK_CONFIG="$work/stack-config.yaml" STACK_GLOBAL_CONFIG="$work/stack-config.yaml" \
-    stack "${stack_options[@]}" --stack-yaml "$PWD/stack.yaml" --lock-file error-on-write "$@"
+  stack "${stack_options[@]}" --stack-yaml "$PWD/stack.yaml" --lock-file error-on-write "$@"
 }
 
 run_tests() {
@@ -74,6 +73,7 @@ printf 'Release evidence at %s\n' "$work"
 printf 'Checkout revision: %s\n' "${revision:-unavailable}" | tee "$work/revision.txt"
 # Isolate Stack settings while keeping the configured root and dependency cache.
 printf '{}\n' > "$work/stack-config.yaml"
+export STACK_CONFIG="$work/stack-config.yaml" STACK_GLOBAL_CONFIG="$work/stack-config.yaml"
 
 if [[ $(hpack --numeric-version) != 0.39.6 ]]; then
   printf 'Hpack 0.39.6 is required to verify the generated Cabal file.\n' >&2
@@ -138,7 +138,6 @@ verify_archive() (
   while IFS= read -r file; do
     cmp -- "$root/$file" "$source/$file"
   done < "$root/ci/sdist-files.txt"
-
 )
 
 verify_archive "$work/cabal"
@@ -150,8 +149,8 @@ fi
 (
   cd -- "$work/cabal/unpacked"/ollama-demo-*
   cabal check
-  bash ci/test-doc-links.sh
-  bash ci/check-doc-links.sh
+  bash ci/test-doc-links.sh "${stack_options[@]}"
+  bash ci/check-doc-links.sh "${stack_options[@]}"
   run_tests
   install_root=$(stack_project path --local-install-root)
   mkdir -- "$work/cabal/bin"

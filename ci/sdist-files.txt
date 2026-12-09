@@ -3,6 +3,7 @@ CONTRIBUTING.md
 LICENSE
 README.md
 app/Main.hs
+ci/CheckDocLinks.hs
 ci/check-doc-links.sh
 ci/sdist-files.txt
 ci/test-doc-links.sh
