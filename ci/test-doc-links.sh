@@ -23,6 +23,8 @@ See <a href="other.md#a-real-heading">inline HTML</a>.
 <a href="other.md#a-real-heading">block HTML</a>
 </div>
 
+<A ID="CaseSensitive"></A><A HREF="#CaseSensitive">uppercase HTML</A>
+
 [Encoded destination](other%20guide.md#%61n-encoded-heading)
 
 ![Diagram](diagram.svg)
@@ -52,6 +54,8 @@ reject 'missing heading for other.md#missing' "$@"
 sed 's@other.md#a-real-heading">inline@missing.md">inline@' original > README.md
 reject 'missing package link target missing.md' "$@"
 sed 's@other.md#a-real-heading">block@missing.md">block@' original > README.md
+reject 'missing package link target missing.md' "$@"
+sed 's/HREF="#CaseSensitive"/HREF="missing.md"/' original > README.md
 reject 'missing package link target missing.md' "$@"
 sed 's/diagram\.svg/missing.svg/' original > README.md
 reject 'missing package link target missing.svg' "$@"

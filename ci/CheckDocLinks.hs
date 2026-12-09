@@ -11,7 +11,7 @@ import System.Exit (exitFailure)
 import System.FilePath (addTrailingPathSeparator, takeDirectory, takeExtension, (</>))
 import System.IO (hPutStrLn, stderr)
 import System.Process (readProcess)
-import Text.HTML.TagSoup (Tag(TagOpen), parseTags)
+import Text.HTML.TagSoup (Tag(TagOpen), canonicalizeTags, parseTags)
 
 main :: IO ()
 main = do
@@ -33,9 +33,11 @@ linkAttributes _ = []
 -- Rendering first resolves reference and wrapped links, preserves raw HTML,
 -- and keeps apparent links inside fenced or inline examples as text.
 readTags :: FilePath -> IO [Tag String]
-readTags path = parseTags <$> if extension path == ".md"
-  then readProcess "pandoc" ["--from=gfm", "--to=html", path] ""
-  else readFile path
+readTags path = case extension path of
+  ".md" -> parseHTML <$> readProcess "pandoc" ["--from=gfm", "--to=html", path] ""
+  ".svg" -> parseTags <$> readFile path
+  _ -> parseHTML <$> readFile path
+  where parseHTML = canonicalizeTags . parseTags
 
 extension :: FilePath -> String
 extension = map toLower . takeExtension
