@@ -6,17 +6,25 @@ on:
     branches: [main]
 permissions:
   contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
+    name: GHC ${{ matrix.ghc }} (${{ matrix.revision }})
     strategy:
+      fail-fast: false
       matrix:
         ghc: ['9.10.2', '9.10.3']
+        revision: ${{ fromJSON(github.event_name == 'pull_request' && '["head","merge"]' || '["head"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ matrix.revision == 'head' && github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: haskell-actions/setup@0f8e8c99d88aeb3fbfd523f1ef2c6f762d10d64d
         with:
@@ -25,4 +33,25 @@ jobs:
           stack-version: '3.11.1'
           enable-stack: true
           cabal-update: false
-      - run: bash ci/verify.sh --system-ghc --compiler ghc-${{ matrix.ghc }}
+      - name: Install pinned Hpack
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          archive="$RUNNER_TEMP/hpack-0.39.6-linux.gz"
+          curl --fail --silent --show-error --location \
+            https://github.com/sol/hpack/releases/download/0.39.6/hpack_linux.gz --output "$archive"
+          printf '%s  %s\n' 217042ab6bbbd831dd887baaefdeebe70841f601bda22d9ce013a35e1a1f7467 "$archive" | sha256sum --check
+          gzip -dc "$archive" > "$HOME/.local/bin/hpack"
+          chmod 755 "$HOME/.local/bin/hpack"
+          printf '%s\n' "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Cache compiled Stack dependencies
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.stack/snapshots
+          key: stack-snapshots-v1-ubuntu-24.04-${{ runner.arch }}-ghc-${{ matrix.ghc }}-stack-3.11.1-${{ hashFiles('package.yaml', 'stack.yaml', 'stack.yaml.lock') }}
+      - name: Verify source distributions and executables
+        env:
+          EXPECTED_SHA: ${{ matrix.revision == 'head' && github.event.pull_request.head.sha || github.sha }}
+          GHC_VERSION: ${{ matrix.ghc }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          bash ci/verify.sh --system-ghc --no-install-ghc --compiler "ghc-$GHC_VERSION"

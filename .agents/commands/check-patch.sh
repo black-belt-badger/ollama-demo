@@ -3,7 +3,7 @@ set -euo pipefail
 IFS=$'\n\t'
 
 if (( $# > 0 )) && [[ $1 != --verify ]]; then
-  printf 'Usage: bash .agents/commands/check-patch.sh [--verify [Stack test arguments...]]\n' >&2
+  printf 'Usage: bash .agents/commands/check-patch.sh [--verify [verifier toolchain options...]]\n' >&2
   exit 2
 fi
 
