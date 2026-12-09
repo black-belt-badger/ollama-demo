@@ -11,8 +11,9 @@ including the bounded AAPL exchange, model residency and streaming checks.
 [package.yaml](../package.yaml) is the maintained manifest. The default
 development plan uses GHC 9.10.3 and Stack 3.11.1.
 [CI](../.github/workflows/ci.yml) configures GHC 9.10.2 and 9.10.3 and invokes
-the [offline verifier](../ci/verify.sh). Use the [verification guide](../docs/verification.md)
-for checkout checks and terminal evidence.
+the [offline verifier](../ci/verify.sh) for checkout tests, both source
+distributions and their staged executables. Use the
+[verification guide](../docs/verification.md) for commands and terminal evidence.
 
 ## Open work
 
@@ -21,6 +22,7 @@ for checkout checks and terminal evidence.
   [verification record](../docs/verification.md#live-verification)
   for tested workflows and remaining live checks.
 - [Demo #9](https://github.com/black-belt-badger/ollama-demo/issues/9) owns
-  package readiness and release checks. The coordinated release is tracked
-  in [API #25](https://github.com/black-belt-badger/ollama-api/issues/25) and
-  [Client #41](https://github.com/black-belt-badger/ollama-client/issues/41).
+  local package readiness and release checks. Repeat archive verification
+  against indexed release dependencies when available. The coordinated release
+  is tracked in [API #25](https://github.com/black-belt-badger/ollama-api/issues/25)
+  and [Client #41](https://github.com/black-belt-badger/ollama-client/issues/41).

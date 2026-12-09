@@ -1,9 +1,11 @@
 # Contributing to Ollama Demo
 
 Use a focused branch and link the owning issue in the pull request. Read
-[AGENTS.md](AGENTS.md), the [shared harness](.agents/HARNESS.md) and
-[current state](.agents/present.md) before editing. Start assistants from the
-checkout root and follow the [provider setup guide](.agents/README.md).
+[AGENTS.md](https://github.com/black-belt-badger/ollama-demo/blob/main/AGENTS.md),
+the [shared harness](https://github.com/black-belt-badger/ollama-demo/blob/main/.agents/HARNESS.md)
+and [current state](https://github.com/black-belt-badger/ollama-demo/blob/main/.agents/present.md)
+before editing. Start assistants from the checkout root and follow the
+[provider setup guide](https://github.com/black-belt-badger/ollama-demo/tree/main/.agents).
 
 Keep argument parsing and terminal output in [app](app/) and workflow
 assertions in [src](src/). Keep each workflow's prepared operations and
@@ -18,20 +20,22 @@ fetch the locked dependencies and compiler. The offline tests run
 without an Ollama service, model, GPU or credentials.
 
 The [verification guide](docs/verification.md) covers the quick patch check,
-the full offline check and the terminal walkthrough. Edit
+source distribution checks and the terminal walkthrough. Edit
 [package.yaml](package.yaml) before regenerating
 [ollama-demo.cabal](ollama-demo.cabal) with Stack's bundled Hpack.
-Review generated Cabal and [Stack lock](stack.yaml.lock) changes alongside
-their source changes.
+The verifier uses Hpack 0.39.6 on `PATH` to compare a fresh descriptor with the
+tracked one. Review generated Cabal, [Stack lock](stack.yaml.lock) and
+[source inventory](ci/sdist-files.txt) changes alongside their source changes.
 
 ## Review and handoff
 
 Inspect the complete diff and record the issue, tested revision, commands,
 toolchain, observed results and open checks in the PR. For terminal
 changes, include observed command behavior and interruption handling. Review
-the diff and confirm [CI](.github/workflows/ci.yml) is green before merging.
+the diff and confirm [CI](https://github.com/black-belt-badger/ollama-demo/actions/workflows/ci.yml)
+is green before merging.
 
 In project documentation, use maintainer decisions for scope, Git for
 integration, recorded checks for tested behavior and the distribution
-channel for publication. Update [present](.agents/present.md) and
-[past](.agents/past.md) when a decision or its delivery status changes.
+channel for publication. Update the current state and history when a decision
+or its delivery status changes. [Project records](https://github.com/black-belt-badger/ollama-demo/tree/main/.agents)

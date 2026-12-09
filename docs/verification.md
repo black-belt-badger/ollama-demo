@@ -2,8 +2,8 @@
 
 ## Offline checkout checks
 
-From the checkout root, run the common patch command for staged and
-unstaged whitespace checks, or request the full offline verifier.
+From a Git checkout, run the common patch command for staged and unstaged
+whitespace checks, or request the full offline verifier.
 
 ```bash
 bash .agents/commands/check-patch.sh
@@ -11,11 +11,68 @@ bash .agents/commands/check-patch.sh --verify
 ```
 
 The full form runs [ci/verify.sh](../ci/verify.sh) after both Git checks
-pass. It forwards arguments after `--verify` to the existing verifier.
-`bash ci/verify.sh` builds via Stack, runs Hspec and checks for generated
-Cabal drift. To reproduce a [CI job](../.github/workflows/ci.yml) with the
-matching compiler on `PATH`, run for example
-`bash ci/verify.sh --system-ghc --compiler ghc-9.10.3`.
+pass and forwards the verifier options after `--verify`.
+
+### Source distribution verification
+
+Use Bash, the usual GNU command-line tools, Cabal 3.16.1.0, Stack 3.11.1
+and standalone Hpack 0.39.6 on `PATH`. The default locked Stack plan uses
+GHC 9.10.3 and LTS 24.67. The CI jobs use GHC 9.10.2 and 9.10.3. To use
+the default plan or reproduce a CI compiler job, run either command below.
+
+```bash
+bash ci/verify.sh
+bash ci/verify.sh --system-ghc --no-install-ghc --compiler ghc-9.10.3
+```
+
+The verifier accepts `--system-ghc`, `--no-install-ghc` and
+`--compiler VERSION` (or `--compiler=VERSION`). It compares Hpack output
+with the tracked Cabal file before Stack runs. It checks the package with
+Cabal, builds the checkout, and runs the package's test suites.
+It then creates Cabal and Stack source distributions and compares each with
+the [source inventory](../ci/sdist-files.txt) and checkout files. It checks
+relative links and heading fragments in the packaged Markdown, checks the
+package again, and builds and tests each archive in its own extracted tree
+using the bundled Stack plan for the build, test and executable lookup.
+The verifier uses an empty Stack configuration file in place of the user
+and system files and reuses the configured Stack root and dependency cache.
+It runs Hspec in all three trees with `HSPEC_*` environment variables and
+`.hspec` files ignored. Each staged executable runs `--help` with the
+threaded runtime enabled and `list` with an empty environment.
+
+The verifier prints the evidence directory and both archive hashes. Archives,
+inventory listings, smoke output and executables under `cabal/bin` and
+`stack/bin` stay in that directory. The default parent is `.stack-work`.
+Set `OLLAMA_DEMO_VERIFY_OUTPUT` to keep evidence in another directory.
+The first build may fetch dependencies. Hspec and the executable smoke
+checks use loopback fixtures or local output and need no Ollama or credentials.
+
+### Release dependencies from the package index
+
+The [development plan](../stack.yaml) and [lock](../stack.yaml.lock) pin
+Git revisions of Ollama API and Client. After the intended releases appear on
+Hackage, unpack each generated archive into a fresh directory and run the
+following inside each package root. Use the exact intended release versions
+in the constraints. The values below are the versions in the development lock.
+
+```bash
+cabal update
+printf 'packages: .\n' > cabal.project
+cabal test --project-file=cabal.project --with-compiler=ghc-9.10.3 \
+  --constraint='ollama-api == 0.1.2.0' \
+  --constraint='ollama-client == 0.1.0.0' all
+demo=$(cabal list-bin --project-file=cabal.project --enable-tests --with-compiler=ghc-9.10.3 \
+  --constraint='ollama-api == 0.1.2.0' \
+  --constraint='ollama-client == 0.1.0.0' exe:ollama-demo)
+env -i "$demo" --help +RTS -N2 -RTS
+env -i "$demo" list
+```
+
+Check the selected API and Client versions in `dist-newstyle/cache/plan.json`
+and record each archive's hash, test results and executable output. Hackage
+upload is tracked separately.
+
+### Terminal walkthrough
 
 From a terminal, exercise `--help`, `run --help` and `list`. Start an
 integration workflow that waits for a reply, then press Ctrl-C. It should
@@ -118,9 +175,7 @@ instructions and examples are package-specific.
   Session hooks stay lightweight. Codex, Claude and Gemini include opt-in
   patch hook examples. Copilot retains the revision context hook and has
   a dedicated development-environment setup workflow.
-- Source archive, public library consumer and release checks belong to
-  the siblings' package tooling or to Demo's [packaging issue #9](https://github.com/black-belt-badger/ollama-demo/issues/9).
-  Demo follows [Synergo's offline fixture and live check separation](https://github.com/9rove/synergo/blob/00b91eb840970c997a94ce4946a289ab9be7d41f/docs/HARNESS_ENGINEERING.md).
+- Demo follows [Synergo's offline fixture and live check separation](https://github.com/9rove/synergo/blob/00b91eb840970c997a94ce4946a289ab9be7d41f/docs/HARNESS_ENGINEERING.md).
 
 ## Issue #8 verification
 
