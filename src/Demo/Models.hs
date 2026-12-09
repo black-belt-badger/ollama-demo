@@ -92,9 +92,10 @@ residency :: Settings -> Client.Client -> Check Text
 residency settings client = do
   model <- modelRequired "--model" (generationModel settings) >>= localModel client
   requestModel <- localInferenceModel model
-  before <- observe model
+  before <- observe
+  -- Distinct tags can share a runner, and /api/ps does not expose its key.
+  ensure "residency requires an empty running-model inventory (/api/ps)" (null before)
   memory "Before load" before
-  ensure "model is already resident; select an initially absent model" (null before)
   attempted <- liftIO (newIORef False)
   let load = do
         ExceptT $ finishStep $ do
@@ -109,13 +110,12 @@ residency settings client = do
   withCleanup ("Residency cleanup failed for " <> shown (modelText model)) load cleanup
   pure "model observed resident after load and absent after unload"
   where
-    observe model = do
-      entries <- replyValue <$> single client "GET /api/ps" preparePS
-      pure [entry | entry <- entries, any (sameModel (modelText model)) $
-        catMaybes [runningName entry, runningModel entry]]
+    observe = replyValue <$> single client "GET /api/ps" preparePS
     waitFor :: Model -> Bool -> Int -> Check [RunningModel]
     waitFor model expected retries = do
-      entries <- observe model
+      runningModels <- observe
+      let entries = [entry | entry <- runningModels, any (sameModel (modelText model)) $
+            catMaybes [runningName entry, runningModel entry]]
       if (not (null entries)) == expected
         then pure entries
         else if retries == 0

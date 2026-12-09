@@ -143,7 +143,7 @@ settingsOptions = makeSettings
       Settings selected allowed False model think (tools <|> model) embed decision pull push runner key query url turns
     flags = catMaybes <$> sequenceA
       [ optional (flag' Mutation (long "allow-mutations" <> help "Allow local pulls, scratch models and blob uploads"))
-      , optional (flag' Residency (long "allow-residency" <> help "Allow loading and unloading a cold local model"))
+      , optional (flag' Residency (long "allow-residency" <> help "Allow local load and unload when the running inventory is empty"))
       , optional (flag' Push (long "allow-push" <> help "Allow publishing the specified model to its registry"))
       , optional (flag' CloudCost (long "allow-cloud-cost" <> help "Allow cloud inference and web requests"))
       , optional (flag' ServerAccount (long "allow-server-account" <> help "Allow use of the local server's signed-in account"))

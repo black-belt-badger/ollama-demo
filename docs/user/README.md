@@ -23,9 +23,9 @@ Start Ollama and choose installed models with the capabilities shown by
 `list`. The default origin is `http://127.0.0.1:11434`. Use `--endpoint`
 for another HTTPS origin or numeric loopback HTTP address. The example
 uses Ollama 0.40.17 or later with the `ggml` runner. Run residency on a
-dedicated server or when nobody else is using the model. Residency requires
-`--allow-residency` and fails without a keep-alive request if the model
-is already resident.
+dedicated or otherwise idle server. Residency requires `--allow-residency`
+and an empty initial `/api/ps` inventory. Different model tags can share
+a resident runner.
 
 Local Chat and Generate requests require local model backing at dispatch.
 In local model workflows, `qwen3:local` selects `qwen3:latest` and
@@ -66,7 +66,7 @@ per-call deadlines in seconds.
 
 | Opt-in | Effect and prerequisites |
 | --- | --- |
-| `--allow-residency` | Allows the residency workflow to load an initially cold model for up to one minute and request unload. Ctrl-C waits for an in-flight load to reach its reply or deadline, then attempts unload and checks the running inventory before exiting. A load that commits after cleanup expires on its keep-alive timer. |
+| `--allow-residency` | Allows the residency workflow to load a model for up to one minute and request unload when the initial running inventory is empty. Ctrl-C waits for an in-flight load to reach its reply or deadline, then attempts unload and checks the running inventory before exiting. A load that commits after cleanup expires on its keep-alive timer. |
 | `--allow-mutations` | Enables `pull`, `scratch-models` and `blobs`. Supply `--pull-model` for a registry download. Pull checks terminal success and tag presence after each mode. Scratch checks create random temporary tags and attempt to delete them. On Ctrl-C, the CLI waits for any in-flight scratch mutation to finish or reach its deadline, then attempts cleanup within the configured per-call timeouts before exiting. Cleanup errors identify the affected tag, including when a mutation may commit after the cleanup read. The digest-verified blob upload retains a small blob. Use a disposable store if you need to avoid leaving changes on the server. |
 | `--allow-push` | Enables `push` in single and streaming modes. Supply `--push-model` for an installed tag in a registry namespace you can write to. Both modes can publish or overwrite the remote tag. |
 | `--allow-server-account` | Lets the configured server use its own signed-in account for usage, balance, and account details. Web routes also require `--allow-cloud-cost`. |

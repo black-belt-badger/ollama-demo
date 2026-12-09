@@ -11,7 +11,7 @@ import Data.Aeson (Key, Value(Number), decodeStrict', encode, object, withObject
 import Data.Aeson.Types (parseMaybe)
 import qualified Data.ByteString.Char8 as BS
 import qualified Data.ByteString.Lazy as Lazy
-import Data.IORef (atomicModifyIORef', modifyIORef', newIORef, readIORef)
+import Data.IORef (atomicModifyIORef', modifyIORef', newIORef, readIORef, writeIORef)
 import Data.List (find, isPrefixOf)
 import Data.Maybe (mapMaybe)
 import Data.Text (Text)
@@ -50,8 +50,25 @@ spec = describe "local model workflows" $ do
   it "leaves an initially resident alias untouched" $ do
     (result, requests) <- withReplies [installedModel, catalogueBody ["ollama.com/library/FIXTURE"]]
       (runExceptT . residency localSettings)
-    result `shouldBe` Left "model is already resident; select an initially absent model"
+    result `shouldBe` Left "residency requires an empty running-model inventory (/api/ps)"
     map requestLine requests `shouldBe` ["GET /api/tags HTTP/1.1", "GET /api/ps HTTP/1.1"]
+  it "leaves a runner shared by distinct tags untouched" $ do
+    let catalogue = "{\"models\":[{\"name\":\"fixture:latest\",\"digest\":\"shared\"},{\"name\":\"copy:latest\",\"digest\":\"shared\"}]}"
+        initial = "{\"models\":[{\"name\":\"fixture:latest\",\"digest\":\"shared\"}]}"
+    inventory <- newIORef initial
+    let respond request = case requestLine request of
+          "GET /api/tags HTTP/1.1" -> pure (200, catalogue)
+          "GET /api/ps HTTP/1.1" -> (,) 200 <$> readIORef inventory
+          "POST /api/generate HTTP/1.1" -> do
+            writeIORef inventory "{\"models\":[]}"
+            pure (500, "{}")
+          _ -> fail "unexpected residency route"
+        settings = localSettings { generationModel = Just "copy" }
+    (result, requests) <- withServer respond $ \origin ->
+      withClientAt origin (runExceptT . residency settings)
+    result `shouldBe` Left "residency requires an empty running-model inventory (/api/ps)"
+    map requestLine requests `shouldBe` ["GET /api/tags HTTP/1.1", "GET /api/ps HTTP/1.1"]
+    readIORef inventory `shouldReturn` initial
   it "unloads its model when Ctrl-C arrives after load and before unload" $ do
     observation <- newEmptyMVar
     release <- newEmptyMVar

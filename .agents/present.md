@@ -8,9 +8,9 @@ Client. [src/Demo](../src/Demo/) contains the workflow runner and assertions,
 including the bounded AAPL exchange, model residency and streaming checks.
 [User instructions](../docs/user/README.md) · [Coverage](../docs/developer/coverage.md)
 
-Residency requires an explicit opt-in and an initially cold model. The CLI
-checks runner backing for native inference and runner embedding, and lists
-embeddings as a local workflow.
+Residency requires an explicit opt-in and an empty initial running inventory.
+The CLI checks runner backing for native inference and runner embedding,
+and lists embeddings as a local workflow.
 
 [package.yaml](../package.yaml) is the maintained manifest. The default
 development plan uses GHC 9.10.3 and Stack 3.11.1.

@@ -60,6 +60,30 @@ check_revision_tree() (
   fi
 )
 
+snapshot_revision() {
+  local revision=$1 snapshot=$2 record mode kind object path
+  mkdir -- "$snapshot"
+  # Read raw blobs so checkout filters and archive export attributes cannot
+  # change or omit the committed inputs used by the build.
+  git --no-replace-objects ls-tree -rz "$revision" > "$work/snapshot-tree"
+  while IFS= read -r -d '' record; do
+    path=${record#*$'\t'}
+    IFS=' ' read -r mode kind object <<< "${record%%$'\t'*}"
+    case $mode in
+      100644|100755) ;;
+      *)
+        printf 'Expected a regular tracked file for the release snapshot: %s (%s)\n' "$path" "$mode" >&2
+        return 1
+        ;;
+    esac
+    if [[ $path == */* ]]; then
+      mkdir -p -- "$snapshot/${path%/*}"
+    fi
+    git --no-replace-objects cat-file "$kind" "$object" > "$snapshot/$path"
+    chmod "${mode: -3}" -- "$snapshot/$path"
+  done < "$work/snapshot-tree"
+}
+
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 root=$(pwd -P)
 revision=
@@ -93,6 +117,13 @@ mkdir -p -- "$output"
 work=$(mktemp -d -- "$(realpath -- "$output")/release.XXXXXXXX")
 printf 'Release evidence at %s\n' "$work"
 printf 'Checkout revision: %s\n' "${revision:-unavailable}" | tee "$work/revision.txt"
+if [[ -v EXPECTED_SHA ]]; then
+  snapshot_revision "$revision" "$work/checkout"
+  cd -- "$work/checkout"
+  root=$(pwd -P)
+  printf 'Verifying committed snapshot at %s\n' "$root"
+fi
+
 # Isolate Stack settings while keeping the configured root and dependency cache.
 printf '{}\n' > "$work/stack-config.yaml"
 export STACK_CONFIG="$work/stack-config.yaml" STACK_GLOBAL_CONFIG="$work/stack-config.yaml"

@@ -59,10 +59,13 @@ EXPECTED_SHA=$(git rev-parse HEAD) bash ci/verify.sh --candidate /path/to/ollama
 
 `EXPECTED_SHA` requires a clean checkout at the supplied full Git revision.
 The gate checks staged and untracked changes and compares the tracked paths
-through a fresh Git index. Run `bash ci/test-revision-gate.sh` from a checkout
-to exercise hidden edits in both verification modes. Omit `EXPECTED_SHA` to
-check a local patch. The evidence records the checked-out revision in
-`revision.txt` and each archive digest in its `sha256.txt`.
+through a fresh Git index. The verifier then materializes the commit's
+tracked files under the evidence directory's `checkout` subdirectory. It
+packages and tests that snapshot and uses its bytes for archive comparisons.
+Run `bash ci/test-revision-gate.sh` to exercise hidden and post-gate edits
+in both verification modes. Omit `EXPECTED_SHA` to verify the working tree.
+The evidence records the checked-out revision in `revision.txt` and each
+archive digest in its `sha256.txt`.
 
 ### Release dependencies from the package index
 
@@ -103,9 +106,10 @@ then release the reply and confirm deletion before exit 130.
 When the cleanup Delete fails, check that the diagnostic names the tag
 and appears before the interruption message and exit 130. Exercise Ctrl-C
 both while Copy is in flight and while Delete is in flight.
-For residency, start with a cold model, supply `--allow-residency`, and
-interrupt after load while a running-model inventory read is pending. Check
-that the CLI requests unload and confirms absence before exiting 130.
+For residency, start with an empty `/api/ps` inventory, supply
+`--allow-residency`, and interrupt after load while a running-model inventory
+read is pending. Check that the CLI requests unload and confirms absence
+before exiting 130.
 The Hspec suite uses loopback HTTP fixtures and requires no Ollama service,
 models or credentials.
 

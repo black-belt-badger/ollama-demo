@@ -66,4 +66,38 @@ reject_hidden_edit assume-unchanged README.md
 reject_hidden_edit skip-worktree app/Main.hs
 reject_hidden_edit assume-unchanged README.md --candidate "$fixture/candidate.tar.gz"
 reject_hidden_edit skip-worktree app/Main.hs --candidate "$fixture/candidate.tar.gz"
+
+verify_post_gate_edit() (
+  local mode=$1 result=0
+  shift
+  export FIXTURE_CHECKOUT="$PWD"
+  # Intercept the first tool call after the gate and stop at descriptor
+  # regeneration once the script proves that it reads the committed input.
+  hpack() {
+    if [[ $1 == --numeric-version ]]; then
+      printf 'post-gate edit\n' >> "$FIXTURE_CHECKOUT/README.md"
+      printf '0.39.6\n'
+    elif [[ $PWD != "$FIXTURE_CHECKOUT" && $(< README.md) == 'original documentation' ]]; then
+      printf 'Hpack read the committed documentation.\n' >&2
+      return 42
+    else
+      printf 'Hpack did not run against the committed snapshot.\n' >&2
+      return 1
+    fi
+  }
+  export -f hpack
+  EXPECTED_SHA="$revision" OLLAMA_DEMO_VERIFY_OUTPUT="$fixture/$mode" \
+    bash ci/verify.sh "$@" > "$fixture/output" 2>&1 || result=$?
+  if [[ $result != 42 ]] \
+    || ! grep -Fxq 'Hpack read the committed documentation.' "$fixture/output" \
+    || ! grep -Fxq 'post-gate edit' README.md; then
+    cat -- "$fixture/output" >&2
+    printf 'Expected a committed snapshot despite a post-gate edit in %s mode.\n' "$mode" >&2
+    exit 1
+  fi
+  git show HEAD:README.md > README.md
+)
+
+verify_post_gate_edit default
+verify_post_gate_edit candidate --candidate "$fixture/candidate.tar.gz"
 printf 'Revision gate fixtures passed.\n'

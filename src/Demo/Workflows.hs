@@ -15,7 +15,7 @@ workflows =
   , both "catalogue" "public model catalogue" Models.catalogue
   , local "show" "--model installed locally" Models.inspectModel
   , local "running" "running Ollama server" Models.running
-  , transfer "residency" Residency "--model installed locally and initially absent from /api/ps (#5)" Models.residency
+  , transfer "residency" Residency "--model installed locally; /api/ps initially empty (#5)" Models.residency
   , inference "chat" "--model with Chat support" Inference.chat
   , inference "generate" "--model with Generate support" Inference.generate
   , local "native-inference" "--model supporting Chat and Generate; optional --runner" Inference.nativeInference
