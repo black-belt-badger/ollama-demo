@@ -10,6 +10,7 @@ import Control.Monad.Except (ExceptT(..), catchError, runExceptT, throwError)
 import Control.Monad.IO.Class (liftIO)
 import Data.Aeson (encode, object, (.=))
 import qualified Data.ByteString.Lazy as Lazy
+import Data.IORef (newIORef, readIORef, writeIORef)
 import Data.Maybe (catMaybes)
 import Data.Text (Text)
 import qualified Data.Text as Text
@@ -20,7 +21,7 @@ import Ollama.Native.Contracts hiding (pullModel, pushModel)
 import Ollama.Native.Operations
 import System.FilePath (takeFileName)
 import System.IO (stderr)
-import System.IO.Error (catchIOError, ioeGetErrorString)
+import System.IO.Error (catchIOError, ioeGetErrorString, tryIOError)
 import System.IO.Temp (withSystemTempDirectory)
 
 readiness :: Settings -> Client.Client -> Check Text
@@ -93,13 +94,19 @@ residency settings client = do
   requestModel <- localInferenceModel model
   before <- observe model
   memory "Before load" before
-  keepAlive requestModel (KeepAliveString "1m") "load"
-  independently
-    [ waitFor model True 40 >>= memory "After load"
-    , do
-        keepAlive requestModel UnloadImmediately "unload"
-        waitFor model False 40 >>= memory "After unload"
-    ]
+  ensure "model is already resident; select an initially absent model" (null before)
+  attempted <- liftIO (newIORef False)
+  let load = do
+        ExceptT $ finishStep $ do
+          liftIO (writeIORef attempted True)
+          keepAlive requestModel (KeepAliveString "1m") "load"
+        waitFor model True 40 >>= memory "After load"
+      cleanup = do
+        started <- liftIO (readIORef attempted)
+        when started $ do
+          keepAlive requestModel UnloadImmediately "unload"
+          waitFor model False 40 >>= memory "After unload"
+  withCleanup ("Residency cleanup failed for " <> shown (modelText model)) load cleanup
   pure "model observed resident after load and absent after unload"
   where
     observe model = do
@@ -144,7 +151,7 @@ pull settings client = do
         lifecycleStream client "pull (stream)" (preparePullStream request)
         confirm "pull (stream)"
     ]
-  pure "single and streaming pulls completed and the registry model is installed"
+  pure "both pull modes reported terminal success; the requested tag was present after each"
 
 -- Mirror Ollama's NormalizePullName for the installed tag. The request
 -- carries the caller's selector so Ollama can resolve its source.
@@ -182,48 +189,77 @@ scratch settings client = do
   source <- modelRequired "--model" (generationModel settings) >>= localModel client
   config <- input "invalid scratch model creation config" $ parseCreateConfig $
     Lazy.toStrict (encode (object ["from" .= modelText source]))
-  let checks = independently
-        [ withScratch client $ \name -> void (single client "copy" (prepareCopy (CopyRequest source name)))
-        , withScratch client $ \name -> lifecycleSingle client "create (single)" (prepareCreate name config)
-        , withScratch client $ \name -> lifecycleStream client "create (stream)" (prepareCreateStream name config)
-        ]
-  ExceptT $ catchIOError (runExceptT checks) $ \problem ->
-    pure (Left ("scratch directory: " <> Text.pack (ioeGetErrorString problem)))
+  independently
+    [ withScratch client "copy"
+        (Client.runSingle client . prepareCopy . CopyRequest source) (const (pure ()))
+    , withScratch client "create (single)"
+        (\name -> Client.runSingle client (prepareCreate name config)) (success "create (single)")
+    , withScratch client "create (stream)"
+        (\name -> Client.runStream client (prepareCreateStream name config) (const (pure Client.Continue)))
+        (\result -> completed "create (stream)" (Right result) >>= success "create (stream)")
+    ]
   pure "copy and both create modes installed scratch models; delete removed each one"
 
-withScratch :: Client.Client -> (Model -> Check ()) -> Check ()
-withScratch client create = ExceptT $
-  withSystemTempDirectory "ollama-demo-" $ \directory -> runExceptT $ do
+withScratch :: Client.Client -> Text -> (Model -> IO (Either Client.ClientError a))
+  -> (a -> Check ()) -> Check ()
+withScratch client label mutate verify = ExceptT $
+  catchIOError (withSystemTempDirectory "ollama-demo-" $ \directory -> do
     let tag = Text.pack (takeFileName directory) <> ":latest"
-    name <- modelRequired "generated scratch name" (Just tag)
-    before <- installed client
-    ensure "generated scratch name is already in use" (not (hasModel tag before))
-    request <- need "invalid scratch deletion request" (mkDeleteRequest tag)
-    let creation = do
-          message "Scratch model" tag
-          ExceptT (finishScratchStep (create name))
-          after <- installed client
-          ensure "scratch model missing after mutation" (hasModel tag after)
-        cleanup = do
-          current <- installed client
-          when (hasModel tag current) $ do
-            single client "delete scratch model" (prepareDelete request)
-            remaining <- installed client
-            ensure "scratch model remains after delete" (not (hasModel tag remaining))
-    ExceptT $ mask $ \restore -> do
-      let finish = finishScratchStep $ cleanup `catchError` \problem -> do
-            let reason = "Scratch cleanup failed for " <> shown tag <> ": "
-            -- Report from the cleanup worker before the waiter can receive a pending Ctrl-C.
-            liftIO (Text.hPutStrLn stderr (reason <> shown problem))
-            throwError (reason <> problem)
-      created <- restore (runExceptT creation) `onException` void finish
-      cleaned <- finish
-      runExceptT (independently [either throwError pure created, either throwError pure cleaned])
+    result <- tryIOError (runExceptT (lifecycle tag))
+    pure $ either (ioFailure ("scratch lifecycle for " <> shown tag)) id result)
+    (pure . ioFailure "scratch directory")
+  where
+    ioFailure step problem = Left (step <> ": " <> Text.pack (ioeGetErrorString problem))
+    lifecycle tag = do
+      name <- modelRequired "generated scratch name" (Just tag)
+      before <- installed client
+      ensure "generated scratch name is already in use" (not (hasModel tag before))
+      request <- need "invalid scratch deletion request" (mkDeleteRequest tag)
+      uncertain <- liftIO (newIORef False)
+      let creation = do
+            message "Scratch model" tag
+            ExceptT $ finishStep $ do
+              liftIO (writeIORef uncertain True)
+              result <- liftIO (mutate name)
+              case result of
+                Left problem -> do
+                  liftIO (writeIORef uncertain (Client.remoteOutcome problem /= Client.Unsent))
+                  throwError (label <> ": " <> shown problem)
+                Right reply -> do
+                  verify reply
+                  liftIO (writeIORef uncertain False)
+            after <- installed client
+            ensure "scratch model missing after mutation" (hasModel tag after)
+          cleanup = do
+            current <- installed client
+            if hasModel tag current
+              then do
+                single client "delete scratch model" (prepareDelete request)
+                remaining <- installed client
+                ensure "scratch model remains after delete" (not (hasModel tag remaining))
+              else do
+                pending <- liftIO (readIORef uncertain)
+                ensure "mutation completion is uncertain; the scratch tag may appear after cleanup" (not pending)
+      withCleanup ("Scratch cleanup failed for " <> shown tag) creation cleanup
+
+withCleanup :: Text -> Check () -> Check () -> Check ()
+withCleanup label action cleanup = ExceptT $ mask $ \restore -> do
+  let check = ExceptT $ catchIOError (runExceptT cleanup) $
+        pure . Left . Text.pack . ioeGetErrorString
+      finish = finishStep $ check `catchError` \problem -> do
+        let reason = label <> ": "
+        -- Report before the waiter can receive a pending Ctrl-C.
+        printed <- liftIO (tryIOError (Text.hPutStrLn stderr (reason <> shown problem)))
+        let outputFailure err = " | could not write cleanup diagnostic: " <> Text.pack (ioeGetErrorString err)
+        throwError (reason <> problem <> either outputFailure (const "") printed)
+  outcome <- restore (runExceptT action) `onException` void finish
+  cleaned <- finish
+  runExceptT (independently [either throwError pure outcome, either throwError pure cleaned])
 
 -- A dispatched mutation must reach its reply or deadline before cleanup
 -- reads the catalogue. Keep Client calls unmasked so their deadlines fire.
-finishScratchStep :: Check () -> IO (Either Text ())
-finishScratchStep step = mask_ $
+finishStep :: Check () -> IO (Either Text ())
+finishStep step = mask_ $
   withAsyncWithUnmask (\unmask -> unmask (runExceptT step)) (uninterruptibleMask_ . wait)
 
 hasModel :: Text -> [AvailableModel] -> Bool

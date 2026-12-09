@@ -3,6 +3,7 @@
 module Demo.InferenceSpec (spec) where
 
 import Control.Monad.Except (runExceptT)
+import Control.Monad (forM_)
 import qualified Data.ByteString as BS
 import Data.IORef (newIORef, readIORef, writeIORef)
 import qualified Data.Text as Text
@@ -30,18 +31,22 @@ spec = describe "inference workflows" $ do
     ((deltas, result), _) <- stream [first] (const False)
     partial deltas
     either (Just . failure) (const Nothing) result `shouldBe` Just IncompleteStream
-  it "rejects a remote or ambiguous runner before dispatching any native inference" $ do
-    let remoteOrMalformed =
-          [ "{\"remote_host\":\"https://ollama.com\",\"remote_model\":\"fixture-remote\"}"
-          , "{\"remote_model\":7}"
+  it "rejects remote, malformed and empty runner discovery before dispatching native inference" $ do
+    let remote = "selected runner is remote or has ambiguous backing; use a local runner"
+        inconclusive = "runner discovery returned no usable model description"
+        descriptions =
+          [ ("{\"remote_host\":\"https://ollama.com\",\"remote_model\":\"fixture-remote\"}", remote)
+          , ("{\"remote_model\":7}", remote)
+          , ("{}", inconclusive)
+          , ("{\"details\":{},\"capabilities\":[\" \"]}", inconclusive)
           ]
-    mapM_ (\description -> do
+    forM_ descriptions $ \(description, expected) -> do
       (result, requests) <- withReplies [catalogue, description] (runExceptT . nativeInference withRunner)
-      result `shouldBe` Left "selected runner is remote or has ambiguous backing; use a local runner"
-      requests `shouldBe` [Request "GET /api/tags HTTP/1.1" "", runnerShow]) remoteOrMalformed
+      result `shouldBe` Left expected
+      requests `shouldBe` [Request "GET /api/tags HTTP/1.1" "", runnerShow]
   it "uses a discovered local runner and an explicit local source in all four native requests" $ do
     (result, requests) <- withReplies
-      [ catalogue, "{}", terminal, terminal, generated, generated ]
+      [ catalogue, "{\"capabilities\":[\"completion\"]}", terminal, terminal, generated, generated ]
       (runExceptT . nativeInference withRunner)
     result `shouldBe` Right "native Chat and Generate completed in single and streamed modes"
     take 2 requests `shouldBe` [Request "GET /api/tags HTTP/1.1" "", runnerShow]
@@ -90,6 +95,27 @@ spec = describe "inference workflows" $ do
         mapM_ (\request -> mapM_ (\field -> requestBody request `shouldSatisfy` BS.isInfixOf field)
           ["\"format\"", "\"required\"", "\"subject\"", "\"count\""]) [chatRequest, generateRequest]
       _ -> expectationFailure "expected catalogue, Chat and Generate requests"
+  it "accepts typed structured output describing a different fruit and quantity" $ do
+    (result, _) <- withReplies
+      [ catalogue
+      , "{\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"subject\\\":\\\"banana\\\",\\\"count\\\":0}\"},\"done\":true}"
+      , "{\"response\":\"{\\\"subject\\\":\\\"pear\\\",\\\"count\\\":4}\",\"done\":true}"
+      ] (runExceptT . structured localSettings)
+    result `shouldBe` Right "Chat and Generate decoded a string subject and integer count with the Observation codec"
+  it "requires exactly the fixture CIK after a tool call" $ do
+    let tool = "{\"message\":{\"role\":\"assistant\",\"tool_calls\":[{\"function\":{\"name\":\"lookup_cik\",\"arguments\":{\"ticker\":\"AAPL\"}}}]},\"done\":true}"
+        answer content = "{\"message\":{\"role\":\"assistant\",\"content\":\"" <> content <> "\"},\"done\":true}"
+        expected = "expected at least one lookup and an exact final answer of 0000320193"
+    forM_ [(" 0000320193 ", True), ("00003201930", False), ("The answer is not 0000320193", False)] $
+      \(content, accepted) -> do
+        (result, requests) <- withReplies [catalogue, tool, answer content, tool, tool]
+          (runExceptT . toolkit localSettings)
+        if accepted
+          then result `shouldBe` Right "ticker lookup finished with its tool result; handler failure and turn limit stopped separate loops"
+          else result `shouldBe` Left expected
+        forM_ (drop 1 requests) $ \request ->
+          requestBody request `shouldSatisfy` BS.isInfixOf "\"think\":false"
+        requestBody (requests !! 2) `shouldSatisfy` BS.isInfixOf "\"content\":\"0000320193\""
   where
     catalogue = "{\"models\":[{\"name\":\"fixture:latest\"}]}"
     generated = "{\"response\":\"hello\",\"done\":true}\n"

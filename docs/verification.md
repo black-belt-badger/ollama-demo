@@ -15,8 +15,9 @@ pass and forwards the verifier options after `--verify`.
 
 ### Source distribution verification
 
-Use Bash, the usual GNU command-line tools, Cabal 3.16.1.0, Stack 3.11.1
-and standalone Hpack 0.39.6 on `PATH`. The default locked Stack plan uses
+Use Bash, the usual GNU command-line tools, Python 3.9 or later, Pandoc,
+Cabal 3.16.1.0, Stack 3.11.1 and standalone Hpack 0.39.6 on `PATH`.
+The default locked Stack plan uses
 GHC 9.10.3 and LTS 24.67. The CI jobs use GHC 9.10.2 and 9.10.3. To use
 the default plan or reproduce a CI compiler job, run either command below.
 
@@ -47,10 +48,25 @@ Set `OLLAMA_DEMO_VERIFY_OUTPUT` to keep evidence in another directory.
 The first build may fetch dependencies. Hspec and the executable smoke
 checks use loopback fixtures or local output and need no Ollama or credentials.
 
+To check the exact Cabal candidate bytes, pass the archive directly. The
+verifier stages those bytes, saves their SHA-256, checks archive membership
+and source contents, and builds and tests the extracted candidate and stages
+its executable.
+
+```bash
+EXPECTED_SHA=$(git rev-parse HEAD) bash ci/verify.sh --candidate /path/to/ollama-demo-0.1.0.0.tar.gz
+```
+
+`EXPECTED_SHA` requires a clean checkout at the supplied full Git revision.
+Omit it to check a local patch. The evidence records the checked-out revision
+in `revision.txt` and each archive digest in its `sha256.txt`.
+
 ### Release dependencies from the package index
 
 The [development plan](../stack.yaml) and [lock](../stack.yaml.lock) pin
-Git revisions of Ollama API and Client. After the intended releases appear on
+API [`4733e4d`](https://github.com/black-belt-badger/ollama-api/commit/4733e4d47d3b259fe4c00942835c35a8dae3b724)
+and Client [`a42f442`](https://github.com/black-belt-badger/ollama-client/commit/a42f442e8ab5d15edf90c28dab2a04b889da3c19).
+After the intended releases appear on
 Hackage, unpack each generated archive into a fresh directory and run the
 following inside each package root. Use the exact intended release versions
 in the constraints. The values below are the versions in the development lock.
@@ -59,10 +75,10 @@ in the constraints. The values below are the versions in the development lock.
 cabal update
 printf 'packages: .\n' > cabal.project
 cabal test --project-file=cabal.project --with-compiler=ghc-9.10.3 \
-  --constraint='ollama-api == 0.1.2.0' \
+  --constraint='ollama-api == 0.1.3.0' \
   --constraint='ollama-client == 0.1.0.0' all
 demo=$(cabal list-bin --project-file=cabal.project --enable-tests --with-compiler=ghc-9.10.3 \
-  --constraint='ollama-api == 0.1.2.0' \
+  --constraint='ollama-api == 0.1.3.0' \
   --constraint='ollama-client == 0.1.0.0' exe:ollama-demo)
 env -i "$demo" --help +RTS -N2 -RTS
 env -i "$demo" list
@@ -84,6 +100,9 @@ then release the reply and confirm deletion before exit 130.
 When the cleanup Delete fails, check that the diagnostic names the tag
 and appears before the interruption message and exit 130. Exercise Ctrl-C
 both while Copy is in flight and while Delete is in flight.
+For residency, start with a cold model, supply `--allow-residency`, and
+interrupt after load while a running-model inventory read is pending. Check
+that the CLI requests unload and confirms absence before exiting 130.
 The Hspec suite uses loopback HTTP fixtures and requires no Ollama service,
 models or credentials.
 
@@ -97,6 +116,9 @@ and authenticated Cloud verification periodically. For the coordinated
 release, repeat this evidence against the intended release versions.
 
 ### Demo #3–6 candidate results
+
+These earlier results describe the library revisions recorded in the
+[Demo #3–6 candidate lock](https://github.com/black-belt-badger/ollama-demo/blob/496a05f/stack.yaml.lock).
 
 Local verification used Ollama 0.40.17 on a disposable model store with
 cloud proxying disabled. The run selected `qwen3:0.6b` for generation,

@@ -1,6 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Demo.Fixture (Request(..), withReplies, withServer, withClientAt, localSettings) where
+module Demo.Fixture (Request(..), withReplies, withAccountReplies, withServer, withClientAt, localSettings) where
 
 import Control.Concurrent.Async (link, replicateConcurrently_, withAsync)
 import Control.Exception (bracket)
@@ -27,20 +27,29 @@ localSettings = Settings
   }
 
 withReplies :: [BS.ByteString] -> (Client.Client -> IO a) -> IO (a, [Request])
-withReplies replies action = do
+withReplies = repliesWith Client.DenyServerAccount
+
+withAccountReplies :: [BS.ByteString] -> (Client.Client -> IO a) -> IO (a, [Request])
+withAccountReplies = repliesWith Client.AllowServerAccount
+
+repliesWith :: Client.AccountPolicy -> [BS.ByteString] -> (Client.Client -> IO a) -> IO (a, [Request])
+repliesWith policy replies action = do
   pending <- newIORef replies
   let respond _ = atomicModifyIORef' pending $ \remaining -> case remaining of
         body:rest -> (rest, (200, body))
         [] -> ([], (500, "{\"error\":\"unexpected request\"}"))
-  (result, requests) <- withServer respond (`withClientAt` action)
+  (result, requests) <- withServer respond (\origin -> withPolicy policy origin action)
   length requests `shouldBe` length replies
   pure (result, requests)
 
 withClientAt :: Text -> (Client.Client -> IO a) -> IO a
-withClientAt origin action = do
+withClientAt = withPolicy Client.DenyServerAccount
+
+withPolicy :: Client.AccountPolicy -> Text -> (Client.Client -> IO a) -> IO a
+withPolicy policy origin action = do
   config <- either (fail . show) pure $ do
     server <- Client.mkServerOrigin origin
-    selected <- Client.setServer server Nothing Client.DenyServerAccount Client.localConfig
+    selected <- Client.setServer server Nothing policy Client.localConfig
     Client.setLimits (Client.defaultLimits { Client.overallTimeoutMicros = 3000000 }) selected
   Client.withClient config action
 

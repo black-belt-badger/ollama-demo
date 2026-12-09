@@ -4,7 +4,8 @@ module Demo.Runner
   ( Target(..), Selection(..), Permission(..), Settings(..), Workflow(..)
   , Outcome(..), Check, runSelection, outcomeSucceeded, describeWorkflow
   , destination, need, input, ensure, single, completed, independently
-  , installed, sameModel, localModel, localRegistryModel, localInferenceModel, modelRequired, message, shown
+  , installed, sameModel, localModel, localRegistryModel, localInferenceModel, localRunner
+  , modelRequired, message, shown, nonBlank
   ) where
 
 import Control.Monad (guard, unless, void)
@@ -18,7 +19,7 @@ import qualified Data.Text as Text
 import qualified Data.Text.IO as Text
 import qualified Ollama.Native.Client as Client
 import Ollama.Native.Contracts
-import Ollama.Native.Operations (PreparedSingle, prepareTags, prepareTagsDiscovery)
+import Ollama.Native.Operations (PreparedSingle, prepareShowDiscovery, prepareTags, prepareTagsDiscovery)
 
 data Target = Local | Cloud
   deriving (Eq, Show)
@@ -26,7 +27,7 @@ data Target = Local | Cloud
 data Selection = All | Named Text
   deriving (Eq, Show)
 
-data Permission = Mutation | Push | CloudCost | ServerAccount | AccountChange
+data Permission = Mutation | Residency | Push | CloudCost | ServerAccount | AccountChange
   deriving (Eq, Show)
 
 data Settings = Settings
@@ -110,6 +111,7 @@ describeWorkflow workflow =
 
 permissionFlag :: Permission -> Text
 permissionFlag Mutation = "--allow-mutations"
+permissionFlag Residency = "--allow-residency"
 permissionFlag Push = "--allow-push"
 permissionFlag CloudCost = "--allow-cloud-cost"
 permissionFlag ServerAccount = "--allow-server-account"
@@ -149,6 +151,9 @@ independently checks = do
 
 shown :: Show a => a -> Text
 shown = Text.pack . show
+
+nonBlank :: Text -> Bool
+nonBlank = not . Text.null . Text.strip
 
 -- Quote dynamic content on its own line so control characters in output
 -- from a provider cannot add a spurious PASS/FAIL line or escape sequence.
@@ -247,14 +252,19 @@ localCatalogueModel client requested = do
   let key = modelKey identity
       names entry = map modelIdentity (catMaybes [tagDiscoveryName entry, tagDiscoveryModel entry])
   models <- replyValue <$> single client "GET /api/tags (discovery)" (prepareTagsDiscovery ConfiguredServer)
-  let namedEntries = [(name, entry) | entry <- models, Just name <- names entry]
-  (selected@(_, _, _, tag), entry) <- need "required model is absent from the local catalogue" $
-    find ((== key) . modelKey . fst) namedEntries
+  let matches = [(name, entry) | entry <- models, name <- take 1 (matchingNames entry)]
+      matchingNames = filter ((== key) . modelKey) . catMaybes . names
+  selected@(_, _, _, tag) <- need "required model is absent from the local catalogue" $
+    case matches of
+      [] -> Nothing
+      _ -> Just (minimum (map fst matches))
   ensure "local catalogue entry has conflicting model names" $
-    all ((== Just key) . fmap modelKey) (names entry)
+    all (all ((== Just key) . fmap modelKey) . names . snd) matches
   let tagKey = Text.toLower tag
+      localBacking (_, entry) =
+        all (== DiscoveryUnknown) [tagDiscoveryRemoteHost entry, tagDiscoveryRemoteModel entry]
   ensure "required model is remote or has ambiguous backing; use an installed local model" $
-    all (== DiscoveryUnknown) [tagDiscoveryRemoteHost entry, tagDiscoveryRemoteModel entry]
+    all localBacking matches
       && tagKey /= "cloud" && not ("-cloud" `Text.isSuffixOf` tagKey)
   ensure "local catalogue name can resolve as a manifest digest; select an unambiguous tag" $
     not (mayResolveAsDigest selected)
@@ -265,3 +275,25 @@ localCatalogueModel client requested = do
 localInferenceModel :: Model -> Check Model
 localInferenceModel model =
   need "invalid local inference model" (mkModel (Text.strip (modelText model) <> ":local"))
+
+localRunner :: Client.Client -> Model -> NonEmptyText -> Check ()
+localRunner client model runner = do
+  let request = (defaultShowInput model False) { showSelection = SelectRunner (nonEmptyTextValue runner) }
+  result <- replyValue <$> single client "POST /api/show (runner discovery)" (prepareShowDiscovery request)
+  case result of
+    ShowDiscoveryModel description -> do
+      ensure "selected runner is remote or has ambiguous backing; use a local runner" $
+        all (== DiscoveryUnknown)
+          [showDiscoveryRemoteHost description, showDiscoveryRemoteModel description]
+      ensure "runner discovery returned no usable model description" $
+        hasCapabilities (showDiscoveryCapabilities description)
+          || maybe False hasDetails (showDiscoveryDetails description)
+    ShowDiscoveryAllManifests _ -> throwError "expected one runner discovery description"
+  where
+    hasCapabilities (DiscoveryPresent capabilities) = any nonBlank capabilities
+    hasCapabilities _ = False
+    hasDetails details = any nonBlank $ catMaybes
+      [ parentModel details, modelFormat details, modelFamily details
+      , parameterSize details, quantizationLevel details
+      ]
+      ++ fromMaybe [] (modelFamilies details)

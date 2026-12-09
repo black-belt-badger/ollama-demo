@@ -5,6 +5,7 @@ README.md
 app/Main.hs
 ci/check-doc-links.sh
 ci/sdist-files.txt
+ci/test-doc-links.sh
 ci/verify.sh
 docs/README.md
 docs/developer/architecture/README.md
@@ -33,4 +34,5 @@ test/Demo/Fixture.hs
 test/Demo/InferenceSpec.hs
 test/Demo/ModelsSpec.hs
 test/Demo/RunnerSpec.hs
+test/Demo/ServicesSpec.hs
 test/Spec.hs

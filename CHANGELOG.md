@@ -6,4 +6,8 @@
   pass, fail and skip summaries.
 - Cover inference, tools, streaming, model lifecycle, and service operations.
 - Verify Cabal and Stack source distributions with the locked development plan
-  and smoke-test each staged executable.
+  and smoke-test the staged executable. Accept an exact Cabal candidate and
+  an optional clean Git revision for release verification.
+- Require explicit residency opt-in and an initially cold model. Check
+  runner backing before native inference and embeddings, and advertise
+  embeddings for local Ollama.

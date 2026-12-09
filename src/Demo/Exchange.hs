@@ -7,7 +7,6 @@ module Demo.Exchange
 import Control.Monad.Except (runExceptT)
 import qualified Data.Aeson as JSON
 import qualified Data.Aeson.Encoding as Encoding
-import qualified Data.Aeson.KeyMap as KeyMap
 import qualified Data.ByteString.Lazy as ByteString
 import Data.List (mapAccumL)
 import Data.Maybe (fromMaybe, mapMaybe)
@@ -15,7 +14,7 @@ import qualified Data.Set as Set
 import Data.Text (Text)
 import qualified Data.Text as Text
 import Demo.Runner (Check, input, need, shown)
-import Ollama.JSON (objectEncoding)
+import Ollama.JSON (objectEncoding, optionalValue)
 import Ollama.Native.Contracts
 
 data LoopFailure
@@ -39,18 +38,16 @@ tickerTool = do
   pure (ToolDefinition name (Just "Look up the SEC CIK for the given stock ticker") parameters)
 
 tickerPrompt :: Text
-tickerPrompt = "Call lookup_cik with ticker AAPL to look up Apple's SEC CIK. Once the tool answers, reply with the CIK from the tool."
+tickerPrompt = "Call lookup_cik with ticker AAPL to look up Apple's SEC CIK. Then reply with exactly the CIK digits from the tool, including leading zeros. Do not add any other text."
 
 lookupCik :: ToolCall -> Either Text Text
 lookupCik call
   | toolCallName call /= "lookup_cik" = Left "unknown tool"
-  | otherwise = case arguments >>= KeyMap.lookup "ticker" of
-      Just (JSON.String ticker)
+  | otherwise = case JSON.decode (argumentBytes call) >>= optionalValue "ticker" of
+      Just ticker
         | Text.toUpper ticker == "AAPL" -> Right "0000320193"
         | otherwise -> Left "unknown ticker"
       _ -> Left "ticker must be a string"
-  where
-    arguments = JSON.decode (argumentBytes call)
 
 argumentBytes :: ToolCall -> ByteString.ByteString
 argumentBytes = Encoding.encodingToLazyByteString . objectEncoding . toolCallArguments

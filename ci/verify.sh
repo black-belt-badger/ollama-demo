@@ -2,8 +2,6 @@
 set -euo pipefail
 IFS=$'\n\t'
 
-cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
-root=$(pwd -P)
 export GHC_ENVIRONMENT=-
 unset GHC_PACKAGE_PATH STACK_WORK STACK_YAML OLLAMA_API_KEY
 for variable in "${!HSPEC_@}"; do
@@ -11,6 +9,7 @@ for variable in "${!HSPEC_@}"; do
 done
 
 stack_options=()
+candidate=
 while (( $# > 0 )); do
   case $1 in
     --system-ghc|--no-install-ghc|--compiler=?*)
@@ -24,6 +23,14 @@ while (( $# > 0 )); do
       stack_options+=("--compiler=$2")
       shift
       ;;
+    --candidate)
+      if [[ -n $candidate || -z ${2-} || ! -f $2 ]]; then
+        printf 'Expected one existing Cabal archive after --candidate.\n' >&2
+        exit 2
+      fi
+      candidate=$(realpath -- "$2")
+      shift
+      ;;
     *)
       printf 'Unsupported verifier argument: %s\n' "$1" >&2
       exit 2
@@ -31,6 +38,24 @@ while (( $# > 0 )); do
   esac
   shift
 done
+
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+root=$(pwd -P)
+revision=
+if [[ $(git rev-parse --show-toplevel 2>/dev/null) == "$root" ]]; then
+  revision=$(git rev-parse --verify HEAD 2>/dev/null || true)
+fi
+if [[ -v EXPECTED_SHA ]]; then
+  if [[ -z $revision || $revision != "$EXPECTED_SHA" ]]; then
+    printf 'Expected revision %s, found %s.\n' "$EXPECTED_SHA" "${revision:-no Git revision}" >&2
+    exit 1
+  fi
+  status=$(git status --porcelain --untracked-files=all)
+  if [[ -n $status ]]; then
+    printf 'Expected a clean checkout for revision %s.\n%s\n' "$revision" "$status" >&2
+    exit 1
+  fi
+fi
 
 stack_project() {
   STACK_CONFIG="$work/stack-config.yaml" STACK_GLOBAL_CONFIG="$work/stack-config.yaml" \
@@ -46,6 +71,7 @@ output=${OLLAMA_DEMO_VERIFY_OUTPUT:-$root/.stack-work}
 mkdir -p -- "$output"
 work=$(mktemp -d -- "$(realpath -- "$output")/release.XXXXXXXX")
 printf 'Release evidence at %s\n' "$work"
+printf 'Checkout revision: %s\n' "${revision:-unavailable}" | tee "$work/revision.txt"
 # Isolate Stack settings while keeping the configured root and dependency cache.
 printf '{}\n' > "$work/stack-config.yaml"
 
@@ -58,23 +84,31 @@ hpack --force . - > "$work/ollama-demo.cabal"
 diff -u -- ollama-demo.cabal "$work/ollama-demo.cabal"
 cabal check
 
+prefix="ollama-demo-$(awk '$1 == "version:" { print $2; exit }' ollama-demo.cabal)"
+mkdir -- "$work/cabal"
+if [[ -n $candidate ]]; then
+  cp -- "$candidate" "$work/cabal/$prefix.tar.gz"
+  printf 'Supplied Cabal candidate: %s\n' "$candidate"
+fi
+
 run_tests
 
-mkdir -- "$work/cabal" "$work/stack"
-cabal sdist --ignore-project --builddir="$work/cabal-dist" --output-directory="$work/cabal"
-stack_project sdist --tar-dir "$work/stack"
+if [[ -z $candidate ]]; then
+  cabal sdist --ignore-project --builddir="$work/cabal-dist" --output-directory="$work/cabal"
+  mkdir -- "$work/stack"
+  stack_project sdist --tar-dir "$work/stack"
+fi
 
 verify_archive() (
-  local prefix archive unpacked source file unexpected_dirs
+  local archive unpacked source file unexpected_dirs
   local -a archives=("$1"/ollama-demo-*.tar.gz)
   if [[ ${#archives[@]} != 1 || ! -f ${archives[0]} ]]; then
     printf 'Expected one source distribution in %s\n' "$1" >&2
     exit 1
   fi
   archive=${archives[0]}
-  prefix=$(basename -- "$archive" .tar.gz)
   printf '\nVerifying %s\n' "$archive"
-  sha256sum -- "$archive"
+  sha256sum -- "$archive" | tee "$1/sha256.txt"
   if [[ $(od -An -N3 -tx1 -- "$archive" | tr -d '[:space:]') != 1f8b08 ]]; then
     printf 'Expected a gzip source distribution: %s\n' "$archive" >&2
     exit 1
@@ -108,12 +142,15 @@ verify_archive() (
 )
 
 verify_archive "$work/cabal"
-verify_archive "$work/stack"
+if [[ -z $candidate ]]; then
+  verify_archive "$work/stack"
+fi
 
-# Both extracted trees match the same tracked inputs.
+# The checked archive trees share the same source bytes.
 (
   cd -- "$work/cabal/unpacked"/ollama-demo-*
   cabal check
+  bash ci/test-doc-links.sh
   bash ci/check-doc-links.sh
   run_tests
   install_root=$(stack_project path --local-install-root)
