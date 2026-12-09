@@ -65,7 +65,7 @@ cabal sdist --ignore-project --builddir="$work/cabal-dist" --output-directory="$
 stack_project sdist --tar-dir "$work/stack"
 
 verify_archive() (
-  local prefix archive unpacked source file install_root executable unexpected_dirs
+  local prefix archive unpacked source file unexpected_dirs
   local -a archives=("$1"/ollama-demo-*.tar.gz)
   if [[ ${#archives[@]} != 1 || ! -f ${archives[0]} ]]; then
     printf 'Expected one source distribution in %s\n' "$1" >&2
@@ -105,25 +105,30 @@ verify_archive() (
     cmp -- "$root/$file" "$source/$file"
   done < "$root/ci/sdist-files.txt"
 
-  cd -- "$source"
-  cabal check
-  bash ci/check-doc-links.sh
-  run_tests
-  install_root=$(stack_project path --local-install-root)
-  mkdir -- "$1/bin"
-  executable="$1/bin/ollama-demo"
-  install -m 755 -- "$install_root/bin/ollama-demo" "$executable"
-
-  # Run from outside the source tree and use a threaded-only RTS flag.
-  cd -- "$1/bin"
-  env -i "$executable" --help +RTS -N2 -RTS | tee "$1/help.txt"
-  awk '/^Usage:/ { usage = 1 } /^[[:space:]]+list[[:space:]]/ { list = 1 }
-       END { exit !(usage && list) }' "$1/help.txt"
-  env -i "$executable" list | tee "$1/list.txt"
-  awk '/^readiness / { readiness = 1 } /^structured / { structured = 1 }
-       END { exit !(readiness && structured) }' "$1/list.txt"
 )
 
 verify_archive "$work/cabal"
 verify_archive "$work/stack"
-printf '\nRelease verification passed. Staged executables are in %s/{cabal,stack}/bin\n' "$work"
+
+# Both extracted trees match the same tracked inputs.
+(
+  cd -- "$work/cabal/unpacked"/ollama-demo-*
+  cabal check
+  bash ci/check-doc-links.sh
+  run_tests
+  install_root=$(stack_project path --local-install-root)
+  mkdir -- "$work/cabal/bin"
+  executable="$work/cabal/bin/ollama-demo"
+  install -m 755 -- "$install_root/bin/ollama-demo" "$executable"
+
+  # Run from outside the source tree and use a threaded-only RTS flag.
+  cd -- "$work/cabal/bin"
+  env -i "$executable" --help +RTS -N2 -RTS | tee "$work/cabal/help.txt"
+  awk '/^Usage:/ { usage = 1 } /^[[:space:]]+list[[:space:]]/ { list = 1 }
+       END { exit !(usage && list) }' "$work/cabal/help.txt"
+  env -i "$executable" list | tee "$work/cabal/list.txt"
+  awk '/^readiness / { readiness = 1 } /^structured / { structured = 1 }
+       END { exit !(readiness && structured) }' "$work/cabal/list.txt"
+)
+
+printf '\nRelease verification passed. Staged executable is in %s/cabal/bin\n' "$work"

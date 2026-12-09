@@ -31,18 +31,18 @@ with the tracked Cabal file before Stack runs. It checks the package with
 Cabal, builds the checkout, and runs the package's test suites.
 It then creates Cabal and Stack source distributions and compares each with
 the [source inventory](../ci/sdist-files.txt) and checkout files. It checks
-relative links and heading fragments in the packaged Markdown, checks the
-package again, and builds and tests each archive in its own extracted tree
-using the bundled Stack plan for the build, test and executable lookup.
+relative links and heading fragments and runs Cabal checks in the extracted
+Cabal tree. Once both archives match the same checkout inventory and bytes,
+it builds and tests that extracted tree using the bundled Stack plan.
 The verifier uses an empty Stack configuration file in place of the user
 and system files and reuses the configured Stack root and dependency cache.
-It runs Hspec in all three trees with `HSPEC_*` environment variables and
-`.hspec` files ignored. Each staged executable runs `--help` with the
-threaded runtime enabled and `list` with an empty environment.
+It runs Hspec in the checkout and extracted tree with `HSPEC_*` environment
+variables and `.hspec` files ignored. The staged executable runs `--help`
+with the threaded runtime enabled and `list` with an empty environment.
 
 The verifier prints the evidence directory and both archive hashes. Archives,
-inventory listings, smoke output and executables under `cabal/bin` and
-`stack/bin` stay in that directory. The default parent is `.stack-work`.
+inventory listings, smoke output and the executable under `cabal/bin`
+stay in that directory. The default parent is `.stack-work`.
 Set `OLLAMA_DEMO_VERIFY_OUTPUT` to keep evidence in another directory.
 The first build may fetch dependencies. Hspec and the executable smoke
 checks use loopback fixtures or local output and need no Ollama or credentials.
