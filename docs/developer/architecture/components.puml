@@ -1,0 +1,22 @@
+@startuml
+!include <C4/C4_Component>
+
+title Ollama Demo - Executable components
+
+Container_Boundary(demo, "ollama-demo executable") {
+  Component(cli, "Command line", "ollama-demo / Main", "Parses commands, configures the Client and prints outcomes and totals.")
+  Component(selection, "Workflow selection", "ollama-demo / Demo.Workflows and Demo.Runner", "Registers workflows and checks target, permissions and Cloud credentials.")
+  Component(inference, "Streaming assertions", "ollama-demo / Demo.Inference", "Builds inputs, collects deltas and checks completion and callback stop.")
+  Component(client, "Client execution", "ollama-client / Ollama.Native.Client", "Routes HTTP, frames NDJSON, invokes callbacks and returns stream results.")
+  Component(api, "API contracts", "ollama-api / Ollama.Native.Operations and Ollama.Native.Contracts", "Defines typed inputs and replies and prepares requests with their decoders.")
+}
+
+Rel_D(cli, selection, "Selects eligible workflows (runSelection)")
+Rel_D(cli, client, "Opens Client\n(withClient)")
+Rel_D(selection, inference, "Dispatches the streaming workflow")
+Rel_D(inference, client, "Executes prepared streams (runStreamWithTerminal)")
+Rel_D(inference, api, "Prepares Chat and Generate streams")
+Rel_D(client, api, "Uses request bytes and reply decoders")
+
+SHOW_LEGEND()
+@enduml

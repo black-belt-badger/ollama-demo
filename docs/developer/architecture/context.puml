@@ -1,0 +1,16 @@
+@startuml
+!include <C4/C4_Context>
+
+title Ollama Demo - System context
+
+Person(user, "CLI user", "Runs and reviews Ollama integration checks.")
+System(demo, "Ollama Demo", "The ollama-demo executable runs selected workflows and reports their outcomes.")
+System_Ext(local, "Local Ollama server", "Serves the configured local endpoint and its models.")
+System_Ext(cloud, "Ollama Cloud", "Serves public and authenticated Ollama Cloud operations.")
+
+Rel_D(user, demo, "Selects workflows and reads results", "Terminal")
+Rel_D(demo, local, "Checks the configured server", "HTTP(S)")
+Rel_D(demo, cloud, "Checks the direct Cloud service", "HTTPS")
+
+SHOW_LEGEND()
+@enduml

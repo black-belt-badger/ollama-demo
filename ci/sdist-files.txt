@@ -7,6 +7,13 @@ ci/check-doc-links.sh
 ci/sdist-files.txt
 ci/verify.sh
 docs/README.md
+docs/developer/architecture/README.md
+docs/developer/architecture/components.puml
+docs/developer/architecture/components.svg
+docs/developer/architecture/context.puml
+docs/developer/architecture/context.svg
+docs/developer/architecture/streaming.puml
+docs/developer/architecture/streaming.svg
 docs/developer/coverage.md
 docs/developer/requirements/future.md
 docs/user/README.md
