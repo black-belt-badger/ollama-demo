@@ -1,0 +1,80 @@
+# Ollama Demo architecture
+
+## System context
+
+The CLI user selects a workflow and a target. Ollama Demo runs the checks
+against the configured local server by default, or directly against Ollama
+Cloud with `--target cloud`. The [CLI guide](../../user/README.md) lists the
+options and prerequisites.
+
+![C4 system context showing the CLI user running Ollama Demo against either a local Ollama server or Ollama Cloud](context.svg)
+
+[Editable context diagram](context.puml)
+
+## Inside the executable
+
+`Main` parses arguments, configures the Client and prints outcomes.
+`Demo.Workflows` registers workflows and `Demo.Runner.runSelection` checks
+eligibility before dispatching them. `Demo.Inference` supplies inputs,
+collects stream output and asserts workflow-specific results. The Client
+executes requests and manages streaming callbacks. The API supplies typed
+contracts and pairs each prepared request with its response decoder.
+
+![C4 components showing Main, workflow selection, inference assertions, Client execution and API contracts within the executable](components.svg)
+
+[Editable component diagram](components.puml)
+
+See the pinned [Ollama Client architecture](https://github.com/black-belt-badger/ollama-client/blob/39f1d839a140da8840ed21b4a17bafb9a9de8e0a/docs/developer/architecture/README.md)
+and [Ollama API architecture](https://github.com/black-belt-badger/ollama-api/blob/c1cb4a9c6287ba3976c48261fe85cd6bf2853857/docs/developer/architecture/README.md)
+for library internals. The [coverage table](../coverage.md) maps the other
+workflows to prepared operations.
+
+## Streaming workflow
+
+`run streaming --model MODEL` selects `Demo.Inference.streaming`.
+For `ConfiguredServer`, `Demo.Runner.localModel` checks the local catalogue
+with `prepareTagsDiscovery` before dispatch, and `localInferenceModel` binds
+the inference requests to the `:local` source. The direct `OllamaCloud`
+path requires `--allow-cloud-cost` and `OLLAMA_API_KEY` and uses the supplied
+model selector.
+
+![Sequence of completed Chat and Generate streams and a separate Chat stream stopped by its progress callback, followed by the CLI outcome and summary](streaming.svg)
+
+[Full-size streaming diagram](streaming.svg) · [Editable streaming sequence](streaming.puml)
+
+The completion checks retain progress in arrival order, include any terminal
+text and require nonblank text. On the separate Chat stop probe, `collectChat`
+saves the progress fragment before returning `Stop` on the first fragment
+with nonblank answer text. Client returns `Right Stopped` and discards buffered
+records. The Demo checks that partial text was retained. A terminal reply
+before the callback can stop the probe fails that check.
+
+`Demo.Runner.independently` runs all three checks and combines their errors.
+The CLI prints one `PASS streaming` or `FAIL streaming` for the workflow.
+When a run finishes, `Main` prints the total passes, failures and skips. The
+exit status is 0 if at least one workflow passed and none failed, or 1
+otherwise. Selection can report a skip under `run all`, for example when
+Cloud cost opt-in is missing. For a named workflow that exclusion is a
+failure. Ctrl-C interrupts the CLI, prints `Interrupted by Ctrl-C` and exits
+130.
+
+## Regenerate the diagrams
+
+Use Java, Graphviz `dot` and the [PlantUML 1.2025.10 release JAR](https://github.com/plantuml/plantuml/releases/tag/v1.2025.10).
+The context and component sources use the C4-PlantUML library bundled in the
+jar. Rendering runs locally. The checked-in SVGs were generated with Java 21,
+Graphviz 2.42.4 and DejaVu Sans.
+
+From the repository root, set `PLANTUML_JAR` to the jar's path and run the
+following commands.
+
+```bash
+java -Djava.awt.headless=true -jar "$PLANTUML_JAR" \
+  -charset UTF-8 -failfast2 -nometadata -tsvg docs/developer/architecture/*.puml
+bash ci/check-doc-links.sh
+```
+
+Review each SVG and commit it alongside its `.puml` source. The
+[offline verifier](../../verification.md#source-distribution-verification)
+checks that both source archives include the diagrams and that the packaged
+relative links resolve.

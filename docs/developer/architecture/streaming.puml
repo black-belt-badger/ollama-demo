@@ -1,0 +1,75 @@
+@startuml
+title Ollama Demo - Streaming workflow
+skinparam defaultFontName DejaVu Sans
+skinparam Shadowing false
+hide footbox
+
+actor "CLI user" as User
+box "ollama-demo" #EBF4FD
+  participant Main
+  participant "Demo.Runner\nDemo.Inference" as Workflow
+end box
+box "ollama-client" #F2F4F7
+  participant "Ollama.Native.Client" as Client
+end box
+box "ollama-api" #F2F4F7
+  participant "Ollama.Native.Operations\nOllama.Native.Contracts" as API
+end box
+participant "Selected Ollama target\nLocal server or Cloud" as Ollama
+
+User -> Main : run streaming\n--model MODEL
+Main -> Client : withClient (open configured Client)
+Client -> Main : Run CLI action with Client
+Main -> Workflow : runSelection with\nDemo.Workflows.workflows
+Workflow -> Workflow : Check eligibility and dispatch streaming
+note over Workflow, API
+  For a local target, verify the catalogue with prepareTagsDiscovery
+  and Client.runSingle, then bind the inference model to :local.
+end note
+
+loop independently: completed Chat, completed Generate, separate Chat stop probe
+  alt Chat or Chat stop probe
+    Workflow -> API : prepareChatStream with ChatInput and destination
+  else Generate
+    Workflow -> API : prepareGenerateStream with GenerateInput and destination
+  end
+  API --> Workflow : PreparedStream (request and matching decoder)
+  Workflow -> Client : runStreamWithTerminal\nfrom collectChat or collectGenerate
+  Client -> API : Read request via streamRequest
+  API --> Client : Request head and body bytes
+  Client -> Ollama : POST /api/chat or POST /api/generate with stream enabled
+  Ollama --> Client : HTTP status and NDJSON response stream
+  Client -> API : Select record decoder\nvia streamResponse
+  API --> Client : Decoder for the accepted status
+
+  loop Progress records until stop, terminal or error
+    Client -> API : Decode framed progress record
+    API --> Client : Progress ChatPart\nor GeneratePart
+    Client -> Workflow : onPart (retain the delta)
+    Workflow --> Client : Stop on first nonblank answer\nfragment in stop probe\nContinue on other progress
+  end
+
+  alt Terminal record reached
+    Client -> API : Decode framed terminal record
+    API --> Client : Terminal ChatFinal\nor GenerateFinal
+    Client -> Workflow : onFinal (retain finalMessage\nor finalOutput delta)
+    Workflow --> Client : Finish terminal callback
+    Client --> Workflow : Right (Completed result)
+  else Progress callback returned Stop
+    Client -> Client : End stream and\ndiscard buffered records
+    Client --> Workflow : Right Stopped
+  else Request or stream failed
+    Client --> Workflow : Left ClientError
+  end
+  Workflow -> Workflow : Display captured output\nand check for completion or\nstop with nonblank text
+end
+
+Workflow --> Main : Return combined check result
+Main -> Main : Map to Pass or Fail\nin execute
+Workflow -> Main : report streaming\noutcome via runSelection
+Main --> User : Print PASS or FAIL\nfor streaming
+Workflow --> Main : Return outcomes from runSelection
+Main --> Client : Return outcomes from CLI action
+Client --> Main : Release Client and return outcomes
+Main --> User : Print passed, failed and\nskipped totals and exit 0 or 1
+@enduml
