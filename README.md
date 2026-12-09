@@ -11,3 +11,6 @@ The pinned ollama-client currently exports an empty module. Live execution will 
 Edit package.yaml and run `bash ci/verify.sh` to build the executable and run the Hspec suite. Commit the generated Cabal file and Stack lock alongside dependency changes. CI targets GHC 9.10.2 and 9.10.3 within the client's base bounds. See AGENTS.md for review guidance.
 
 Marek Dudek directed the project. OpenAI Codex wrote the initial implementation. MIT licensed.
+
+See the [user instructions](docs/user/README.md), [contributor workflow](CONTRIBUTING.md)
+and [verification guide](docs/verification.md).

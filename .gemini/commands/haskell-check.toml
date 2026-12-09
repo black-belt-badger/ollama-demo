@@ -1,0 +1,6 @@
+description = "Identify offline checks for an Ollama Demo change."
+prompt = """
+Read AGENTS.md and docs/verification.md. Identify the affected Demo executable, conversation logic, or tests using package.yaml. Give the relevant offline commands, including bash .agents/commands/check-patch.sh --verify for the complete check. For Brick changes, give the terminal key sequence to exercise. Identify any separately scoped live verification. Leave files unchanged.
+
+Scope from the user: {{args}}
+"""

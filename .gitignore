@@ -1,3 +1,5 @@
 .stack-work/
 /.idea/
 /dist-newstyle/
+/.claude/settings.local.json
+/.github/copilot/settings.local.json

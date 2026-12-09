@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "name": "check-patch",
+            "type": "command",
+            "command": "bash \"$(git rev-parse --show-toplevel)/.agents/hooks/check-patch.sh\" && printf '%s\\n' '{}'",
+            "timeout": 5000
+          }
+        ]
+      }
+    ]
+  }
+}
