@@ -58,9 +58,10 @@ lookup fixture, submits its result to a real model and checks for the exact
 CIK digits in the final answer. It requests thinking off to leave the token
 budget available for the call and answer. The `streaming`
 workflow completes Chat and Generate streams and stops a separate Chat
-stream through a callback after receiving text. `thinking` and
-`stream-tools` have their own model capability checks in the resulting
-stream. The default `--max-turns` is four Chat calls per normal tool loop.
+stream through a callback after receiving text. `thinking` checks for
+separate thinking and answer text. `stream-tools` checks the structured
+AAPL lookup in the first streamed reply. The default `--max-turns` is
+four Chat calls per normal tool loop.
 Use `--timeout`, `--headers-timeout` and `--idle-timeout` to change the
 per-call deadlines in seconds.
 

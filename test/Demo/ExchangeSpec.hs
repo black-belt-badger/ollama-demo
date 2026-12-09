@@ -30,6 +30,7 @@ spec = describe "ticker tool loop" $ do
     case requests of
       [_, followUp] -> do
         let sent = decodeStrict' (requestBody followUp) :: Maybe Value
+            prompt = "Call lookup_cik with ticker AAPL to look up Apple's SEC CIK. Then reply with exactly the CIK digits from the tool, including leading zeros. Do not add any other text." :: Text
             expected = object
               [ "role" .= ("assistant" :: Text), "content" .= ("" :: Text)
               , "tool_calls" .= [callObject "provider-id", callObject "demo-1-2"]
@@ -40,7 +41,7 @@ spec = describe "ticker tool loop" $ do
               ]
         sent `shouldBe` Just (object
           [ "model" .= ("fixture" :: Text), "stream" .= False
-          , "messages" .= [object ["role" .= ("user" :: Text), "content" .= tickerPrompt],
+          , "messages" .= [object ["role" .= ("user" :: Text), "content" .= prompt],
               expected, resultMessage "provider-id", resultMessage "demo-1-2"]
           , "tools" .= [object
               [ "type" .= ("function" :: Text)

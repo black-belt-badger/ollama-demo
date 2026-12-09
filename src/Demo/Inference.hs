@@ -201,7 +201,8 @@ streamTools settings client = do
   model <- inferenceModelFor settings client "--tool-model or --model" (toolModel settings)
   tool <- tickerTool
   options <- chatOptions Nothing [tool]
-  let request = prepareChatStream (destination settings) (chatInput model [userMessage tickerPrompt] options)
+  let prompt = "Call lookup_cik with ticker AAPL to look up Apple's SEC CIK. Once the tool answers, reply with the CIK from the tool."
+      request = prepareChatStream (destination settings) (chatInput model [userMessage prompt] options)
   (deltas, result) <- liftIO (collectChat client request id finalMessage (const False))
   display deltas
   void (completed "tool stream" result)

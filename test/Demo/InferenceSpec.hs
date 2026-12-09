@@ -102,6 +102,23 @@ spec = describe "inference workflows" $ do
       , "{\"response\":\"{\\\"subject\\\":\\\"pear\\\",\\\"count\\\":4}\",\"done\":true}"
       ] (runExceptT . structured localSettings)
     result `shouldBe` Right "Chat and Generate decoded a string subject and integer count with the Observation codec"
+  it "prompts for the streamed ticker lookup and requires a structured tool call" $ do
+    let typed = "{\"message\":{\"role\":\"assistant\",\"tool_calls\":[{\"id\":\"call-1\","
+          <> "\"function\":{\"name\":\"lookup_cik\",\"arguments\":{\"ticker\":\"AAPL\"}}}]},\"done\":false}\n"
+        plain = "{\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"name\\\":\\\"lookup_cik\\\","
+          <> "\\\"arguments\\\":{\\\"ticker\\\":\\\"AAPL\\\"}}\"},\"done\":false}\n"
+        done = "{\"message\":{\"role\":\"assistant\"},\"done\":true}\n"
+        prompt = "\"content\":\"Call lookup_cik with ticker AAPL to look up Apple's SEC CIK. Once the tool answers, reply with the CIK from the tool.\""
+    forM_ [ (typed, Right "completed Chat with a decoded ticker tool call")
+          , (plain, Left "completed stream contains no ticker tool call")
+          ] $ \(delta, expected) -> do
+      (result, requests) <- withReplies [catalogue, delta <> done] (runExceptT . streamTools localSettings)
+      result `shouldBe` expected
+      map requestLine requests `shouldBe` ["GET /api/tags HTTP/1.1", "POST /api/chat HTTP/1.1"]
+      forM_ (drop 1 requests) $ \request -> do
+        requestBody request `shouldSatisfy` BS.isInfixOf prompt
+        requestBody request `shouldSatisfy` BS.isInfixOf "\"stream\":true"
+        requestBody request `shouldSatisfy` BS.isInfixOf "\"tools\":["
   it "requires exactly the fixture CIK after a tool call" $ do
     let tool = "{\"message\":{\"role\":\"assistant\",\"tool_calls\":[{\"function\":{\"name\":\"lookup_cik\",\"arguments\":{\"ticker\":\"AAPL\"}}}]},\"done\":true}"
         answer content = "{\"message\":{\"role\":\"assistant\",\"content\":\"" <> content <> "\"},\"done\":true}"

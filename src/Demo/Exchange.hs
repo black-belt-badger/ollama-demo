@@ -1,7 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module Demo.Exchange
-  ( LoopFailure(..), LoopResult(..), runToolLoop, tickerTool, tickerPrompt, lookupCik, argumentBytes
+  ( LoopFailure(..), LoopResult(..), runToolLoop, tickerTool, lookupCik, argumentBytes
   ) where
 
 import Control.Monad.Except (runExceptT)
@@ -37,9 +37,6 @@ tickerTool = do
     validateObject "{\"type\":\"object\",\"properties\":{\"ticker\":{\"type\":\"string\"}},\"required\":[\"ticker\"]}"
   pure (ToolDefinition name (Just "Look up the SEC CIK for the given stock ticker") parameters)
 
-tickerPrompt :: Text
-tickerPrompt = "Call lookup_cik with ticker AAPL to look up Apple's SEC CIK. Then reply with exactly the CIK digits from the tool, including leading zeros. Do not add any other text."
-
 lookupCik :: ToolCall -> Either Text Text
 lookupCik call
   | toolCallName call /= "lookup_cik" = Left "unknown tool"
@@ -56,8 +53,10 @@ argumentBytes = Encoding.encodingToLazyByteString . objectEncoding . toolCallArg
 -- A failed handler ends the loop before another Chat request is sent.
 runToolLoop :: Int -> ([Message] -> Check ChatPart) -> (ToolCall -> Either Text Text)
   -> IO (Either LoopFailure LoopResult)
-runToolLoop limit ask handle = go 1 0 Set.empty [userMessage tickerPrompt]
+runToolLoop limit ask handle = go 1 0 Set.empty [userMessage prompt]
   where
+    prompt = "Call lookup_cik with ticker AAPL to look up Apple's SEC CIK. Then reply with exactly the CIK digits from the tool, including leading zeros. Do not add any other text."
+
     go turn count used history
       | turn > limit = pure (Left TurnLimitReached)
       | otherwise = do
