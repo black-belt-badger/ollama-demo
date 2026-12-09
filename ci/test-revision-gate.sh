@@ -21,6 +21,19 @@ before_index=$(git ls-files --stage)
 # The gate must reject the checkout before it reads any supplied archive.
 printf 'candidate placeholder\n' > "$fixture/candidate.tar.gz"
 
+reject_revision() {
+  local expected=$1 diagnostic=$2 result=0
+  shift 2
+  EXPECTED_SHA="$expected" OLLAMA_DEMO_VERIFY_OUTPUT="$fixture/evidence" \
+    bash ci/verify.sh "$@" > "$fixture/output" 2>&1 || result=$?
+  if [[ $result != 1 || -e $fixture/evidence ]] \
+    || ! grep -Fxq -- "$diagnostic" "$fixture/output"; then
+    cat -- "$fixture/output" >&2
+    printf 'Expected the revision gate to report %s\n' "$diagnostic" >&2
+    exit 1
+  fi
+}
+
 reject_hidden_edit() {
   local flag=$1 file=$2
   shift 2
@@ -28,12 +41,8 @@ reject_hidden_edit() {
   printf 'hidden edit\n' >> "$file"
   # Reproduce the false clean reading before exercising the verifier.
   test -z "$(git status --porcelain --untracked-files=all)"
-  local result=0
-  EXPECTED_SHA="$revision" OLLAMA_DEMO_VERIFY_OUTPUT="$fixture/evidence" \
-    bash ci/verify.sh "$@" > "$fixture/output" 2>&1 || result=$?
-  if [[ $result != 1 || -e $fixture/evidence ]] \
-    || ! grep -Fxq -- "Tracked files differ from revision $revision." "$fixture/output" \
-    || ! grep -Fxq -- $'M\t'"$file" "$fixture/output"; then
+  reject_revision "$revision" "Tracked files differ from revision $revision." "$@"
+  if ! grep -Fxq -- $'M\t'"$file" "$fixture/output"; then
     cat -- "$fixture/output" >&2
     printf 'Expected the revision gate to reject %s hidden by %s.\n' "$file" "$flag" >&2
     exit 1
@@ -43,6 +52,15 @@ reject_hidden_edit() {
   git show "HEAD:$file" > "$file"
   git update-index "--no-$flag" -- "$file"
 }
+
+wrong_revision=$(git rev-parse "$revision^{tree}")
+reject_revision "$wrong_revision" "Expected revision $wrong_revision, found $revision."
+printf 'untracked file\n' > loose.txt
+reject_revision "$revision" "Expected a clean checkout for revision $revision." \
+  --candidate "$fixture/candidate.tar.gz"
+git add -- loose.txt
+reject_revision "$revision" "Expected a clean checkout for revision $revision."
+git rm --force --quiet -- loose.txt
 
 reject_hidden_edit assume-unchanged README.md
 reject_hidden_edit skip-worktree app/Main.hs

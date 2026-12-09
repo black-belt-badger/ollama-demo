@@ -69,19 +69,20 @@ spec = describe "embedding and account workflows" $ do
       \(body, expected) -> do
         (result, _) <- withAccountReplies [body] search
         result `shouldBe` expected
-  it "surfaces a typed failure when the usage reply changes the requested scope" $ do
-    let reply scope = "{\"range\":\"7d\",\"scope\":\"" <> scope <> "\",\"granularity\":\"day\","
+  it "surfaces typed failures when a usage reply changes the requested range or scope" $ do
+    let reply range scope = "{\"range\":\"" <> range <> "\",\"scope\":\"" <> scope <> "\",\"granularity\":\"day\","
           <> "\"from\":\"2026-01-01T00:00:00Z\",\"until\":\"2026-01-08T12:00:00Z\","
           <> "\"totals\":{\"request_count\":0},\"buckets\":[" <> BS.intercalate "," (map bucket [1..8]) <> "]}"
         day n = "2026-01-0" <> BS.pack (show (n :: Int)) <> "T00:00:00Z"
         bucket n = "{\"from\":\"" <> day n <> "\",\"until\":\""
           <> (if n == 8 then "2026-01-08T12:00:00Z\",\"partial\":true" else day (n + 1) <> "\"")
           <> ",\"request_count\":0}"
-    (good, requests) <- withAccountReplies [reply "self"] (runExceptT . usage localSettings)
+    (good, requests) <- withAccountReplies [reply "7d" "self"] (runExceptT . usage localSettings)
     good `shouldBe` Right "decoded account usage for the requested range and scope"
     map requestLine requests `shouldBe` ["GET /api/usage?range=7d&scope=self HTTP/1.1"]
-    (bad, _) <- withAccountReplies [reply "team"] (runExceptT . usage localSettings)
-    bad `shouldSatisfy` either (Text.isInfixOf "ProtocolFailed MalformedResponse") (const False)
+    forM_ [reply "7d" "team", reply "30d" "self"] $ \body -> do
+      (bad, _) <- withAccountReplies [body] (runExceptT . usage localSettings)
+      bad `shouldSatisfy` either (Text.isInfixOf "ProtocolFailed MalformedResponse") (const False)
   where
     settings = localSettings { Runner.embeddingModel = Just "fixture", runnerName = Just "ggml" }
     catalogue = "{\"models\":[{\"name\":\"fixture:latest\"}]}"

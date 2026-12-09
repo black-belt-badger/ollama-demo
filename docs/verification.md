@@ -29,13 +29,12 @@ bash ci/verify.sh --system-ghc --no-install-ghc --compiler ghc-9.10.3
 The verifier accepts `--system-ghc`, `--no-install-ghc` and
 `--compiler VERSION` (or `--compiler=VERSION`). It compares Hpack output
 with the tracked Cabal file before Stack runs. It checks the package with
-Cabal, builds the checkout, and runs the package's test suites.
-It then creates Cabal and Stack source distributions and compares each with
-the [source inventory](../ci/sdist-files.txt) and checkout files. It checks
-relative links and heading fragments with Pandoc and the Stack snapshot's
-Haskell parser and runs Cabal checks in the extracted Cabal tree. Once both
-archives match the same checkout inventory and bytes,
-it builds and tests that extracted tree using the bundled Stack plan.
+Cabal, then creates Cabal and Stack source distributions and compares each
+with the [source inventory](../ci/sdist-files.txt) and checkout files.
+It builds and tests the checkout and the extracted Cabal tree using the
+bundled Stack plan. It also runs Cabal checks and verifies relative links
+and heading fragments in the extracted Cabal tree. Pandoc renders the
+Markdown and TagSoup reads the generated HTML.
 The verifier uses an empty Stack configuration file in place of the user
 and system files and reuses the configured Stack root and dependency cache.
 It runs Hspec in the checkout and extracted tree with `HSPEC_*` environment

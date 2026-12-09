@@ -113,8 +113,6 @@ if [[ -n $candidate ]]; then
   printf 'Supplied Cabal candidate: %s\n' "$candidate"
 fi
 
-run_tests
-
 if [[ -z $candidate ]]; then
   cabal sdist --ignore-project --builddir="$work/cabal-dist" --output-directory="$work/cabal"
   mkdir -- "$work/stack"
@@ -166,6 +164,8 @@ verify_archive "$work/cabal"
 if [[ -z $candidate ]]; then
   verify_archive "$work/stack"
 fi
+
+run_tests
 
 # The checked archive trees share the same source bytes.
 (
