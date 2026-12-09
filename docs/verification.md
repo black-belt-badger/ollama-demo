@@ -59,8 +59,11 @@ EXPECTED_SHA=$(git rev-parse HEAD) bash ci/verify.sh --candidate /path/to/ollama
 ```
 
 `EXPECTED_SHA` requires a clean checkout at the supplied full Git revision.
-Omit it to check a local patch. The evidence records the checked-out revision
-in `revision.txt` and each archive digest in its `sha256.txt`.
+The gate checks staged and untracked changes and compares the tracked paths
+through a fresh Git index. Run `bash ci/test-revision-gate.sh` from a checkout
+to exercise hidden edits in both verification modes. Omit `EXPECTED_SHA` to
+check a local patch. The evidence records the checked-out revision in
+`revision.txt` and each archive digest in its `sha256.txt`.
 
 ### Release dependencies from the package index
 

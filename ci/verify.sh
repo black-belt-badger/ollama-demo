@@ -39,6 +39,27 @@ while (( $# > 0 )); do
   shift
 done
 
+check_revision_tree() (
+  local scratch actual_tree expected_tree
+  scratch=$(mktemp -d)
+  trap 'rm -f -- "$scratch/index" "$scratch/index.lock"; rmdir -- "$scratch"' EXIT
+  export GIT_INDEX_FILE="$scratch/index"
+  # Read every tracked path through a fresh index without the caller's
+  # assume-unchanged or skip-worktree flags or stat cache.
+  local -a index_git=(git -c core.splitIndex=false -c core.sparseCheckout=false
+    -c core.ignoreStat=false -c core.fsmonitor=false -c core.fileMode=true
+    -c core.autocrlf=false)
+  "${index_git[@]}" read-tree "$1"
+  "${index_git[@]}" add --update -- .
+  actual_tree=$("${index_git[@]}" write-tree)
+  expected_tree=$(git rev-parse "$1^{tree}")
+  if [[ $actual_tree != "$expected_tree" ]]; then
+    printf 'Tracked files differ from revision %s.\n' "$1" >&2
+    git diff-index --cached --name-status "$1" -- >&2
+    exit 1
+  fi
+)
+
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 root=$(pwd -P)
 revision=
@@ -50,11 +71,12 @@ if [[ -v EXPECTED_SHA ]]; then
     printf 'Expected revision %s, found %s.\n' "$EXPECTED_SHA" "${revision:-no Git revision}" >&2
     exit 1
   fi
-  status=$(git status --porcelain --untracked-files=all)
+  status=$(git --no-optional-locks status --porcelain --untracked-files=all)
   if [[ -n $status ]]; then
     printf 'Expected a clean checkout for revision %s.\n%s\n' "$revision" "$status" >&2
     exit 1
   fi
+  check_revision_tree "$revision"
 fi
 
 stack_project() {
