@@ -8,11 +8,16 @@ Client. [src/Demo](../src/Demo/) contains the workflow runner and assertions,
 including the bounded AAPL exchange, model residency and streaming checks.
 [User instructions](../docs/user/README.md) · [Coverage](../docs/developer/coverage.md)
 
+Residency requires an explicit opt-in and an empty initial running inventory.
+The CLI checks runner backing for native inference and runner embedding,
+and lists embeddings as a local workflow.
+
 [package.yaml](../package.yaml) is the maintained manifest. The default
 development plan uses GHC 9.10.3 and Stack 3.11.1.
 [CI](../.github/workflows/ci.yml) configures GHC 9.10.2 and 9.10.3 and invokes
 the [offline verifier](../ci/verify.sh) for checkout tests, both source
-distributions and their staged executables. Use the
+distributions and the staged executable. The verifier can also consume
+the exact Cabal candidate and enforce a clean Git revision. Use the
 [verification guide](../docs/verification.md) for commands and terminal evidence.
 
 ## Open work

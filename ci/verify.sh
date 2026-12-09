@@ -2,8 +2,6 @@
 set -euo pipefail
 IFS=$'\n\t'
 
-cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
-root=$(pwd -P)
 export GHC_ENVIRONMENT=-
 unset GHC_PACKAGE_PATH STACK_WORK STACK_YAML OLLAMA_API_KEY
 for variable in "${!HSPEC_@}"; do
@@ -11,6 +9,7 @@ for variable in "${!HSPEC_@}"; do
 done
 
 stack_options=()
+candidate=
 while (( $# > 0 )); do
   case $1 in
     --system-ghc|--no-install-ghc|--compiler=?*)
@@ -24,6 +23,14 @@ while (( $# > 0 )); do
       stack_options+=("--compiler=$2")
       shift
       ;;
+    --candidate)
+      if [[ -n $candidate || -z ${2-} || ! -f $2 ]]; then
+        printf 'Expected one existing Cabal archive after --candidate.\n' >&2
+        exit 2
+      fi
+      candidate=$(realpath -- "$2")
+      shift
+      ;;
     *)
       printf 'Unsupported verifier argument: %s\n' "$1" >&2
       exit 2
@@ -32,9 +39,72 @@ while (( $# > 0 )); do
   shift
 done
 
+check_revision_tree() (
+  local scratch actual_tree expected_tree
+  scratch=$(mktemp -d)
+  trap 'rm -f -- "$scratch/index" "$scratch/index.lock"; rmdir -- "$scratch"' EXIT
+  export GIT_INDEX_FILE="$scratch/index"
+  # Read every tracked path through a fresh index without the caller's
+  # assume-unchanged or skip-worktree flags or stat cache.
+  local -a index_git=(git -c core.splitIndex=false -c core.sparseCheckout=false
+    -c core.ignoreStat=false -c core.fsmonitor=false -c core.fileMode=true
+    -c core.autocrlf=false)
+  "${index_git[@]}" read-tree "$1"
+  "${index_git[@]}" add --update -- .
+  actual_tree=$("${index_git[@]}" write-tree)
+  expected_tree=$(git rev-parse "$1^{tree}")
+  if [[ $actual_tree != "$expected_tree" ]]; then
+    printf 'Tracked files differ from revision %s.\n' "$1" >&2
+    git diff-index --cached --name-status "$1" -- >&2
+    exit 1
+  fi
+)
+
+snapshot_revision() {
+  local revision=$1 snapshot=$2 record mode kind object path
+  mkdir -- "$snapshot"
+  # Read raw blobs so checkout filters and archive export attributes cannot
+  # change or omit the committed inputs used by the build.
+  git --no-replace-objects ls-tree -rz "$revision" > "$work/snapshot-tree"
+  while IFS= read -r -d '' record; do
+    path=${record#*$'\t'}
+    IFS=' ' read -r mode kind object <<< "${record%%$'\t'*}"
+    case $mode in
+      100644|100755) ;;
+      *)
+        printf 'Expected a regular tracked file for the release snapshot: %s (%s)\n' "$path" "$mode" >&2
+        return 1
+        ;;
+    esac
+    if [[ $path == */* ]]; then
+      mkdir -p -- "$snapshot/${path%/*}"
+    fi
+    git --no-replace-objects cat-file "$kind" "$object" > "$snapshot/$path"
+    chmod "${mode: -3}" -- "$snapshot/$path"
+  done < "$work/snapshot-tree"
+}
+
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+root=$(pwd -P)
+revision=
+if [[ $(git rev-parse --show-toplevel 2>/dev/null) == "$root" ]]; then
+  revision=$(git rev-parse --verify HEAD 2>/dev/null || true)
+fi
+if [[ -v EXPECTED_SHA ]]; then
+  if [[ -z $revision || $revision != "$EXPECTED_SHA" ]]; then
+    printf 'Expected revision %s, found %s.\n' "$EXPECTED_SHA" "${revision:-no Git revision}" >&2
+    exit 1
+  fi
+  status=$(git --no-optional-locks status --porcelain --untracked-files=all)
+  if [[ -n $status ]]; then
+    printf 'Expected a clean checkout for revision %s.\n%s\n' "$revision" "$status" >&2
+    exit 1
+  fi
+  check_revision_tree "$revision"
+fi
+
 stack_project() {
-  STACK_CONFIG="$work/stack-config.yaml" STACK_GLOBAL_CONFIG="$work/stack-config.yaml" \
-    stack "${stack_options[@]}" --stack-yaml "$PWD/stack.yaml" --lock-file error-on-write "$@"
+  stack "${stack_options[@]}" --stack-yaml "$PWD/stack.yaml" --lock-file error-on-write "$@"
 }
 
 run_tests() {
@@ -46,8 +116,17 @@ output=${OLLAMA_DEMO_VERIFY_OUTPUT:-$root/.stack-work}
 mkdir -p -- "$output"
 work=$(mktemp -d -- "$(realpath -- "$output")/release.XXXXXXXX")
 printf 'Release evidence at %s\n' "$work"
+printf 'Checkout revision: %s\n' "${revision:-unavailable}" | tee "$work/revision.txt"
+if [[ -v EXPECTED_SHA ]]; then
+  snapshot_revision "$revision" "$work/checkout"
+  cd -- "$work/checkout"
+  root=$(pwd -P)
+  printf 'Verifying committed snapshot at %s\n' "$root"
+fi
+
 # Isolate Stack settings while keeping the configured root and dependency cache.
 printf '{}\n' > "$work/stack-config.yaml"
+export STACK_CONFIG="$work/stack-config.yaml" STACK_GLOBAL_CONFIG="$work/stack-config.yaml"
 
 if [[ $(hpack --numeric-version) != 0.39.6 ]]; then
   printf 'Hpack 0.39.6 is required to verify the generated Cabal file.\n' >&2
@@ -58,23 +137,29 @@ hpack --force . - > "$work/ollama-demo.cabal"
 diff -u -- ollama-demo.cabal "$work/ollama-demo.cabal"
 cabal check
 
-run_tests
+prefix="ollama-demo-$(awk '$1 == "version:" { print $2; exit }' ollama-demo.cabal)"
+mkdir -- "$work/cabal"
+if [[ -n $candidate ]]; then
+  cp -- "$candidate" "$work/cabal/$prefix.tar.gz"
+  printf 'Supplied Cabal candidate: %s\n' "$candidate"
+fi
 
-mkdir -- "$work/cabal" "$work/stack"
-cabal sdist --ignore-project --builddir="$work/cabal-dist" --output-directory="$work/cabal"
-stack_project sdist --tar-dir "$work/stack"
+if [[ -z $candidate ]]; then
+  cabal sdist --ignore-project --builddir="$work/cabal-dist" --output-directory="$work/cabal"
+  mkdir -- "$work/stack"
+  stack_project sdist --tar-dir "$work/stack"
+fi
 
 verify_archive() (
-  local prefix archive unpacked source file unexpected_dirs
+  local archive unpacked source file unexpected_dirs
   local -a archives=("$1"/ollama-demo-*.tar.gz)
   if [[ ${#archives[@]} != 1 || ! -f ${archives[0]} ]]; then
     printf 'Expected one source distribution in %s\n' "$1" >&2
     exit 1
   fi
   archive=${archives[0]}
-  prefix=$(basename -- "$archive" .tar.gz)
   printf '\nVerifying %s\n' "$archive"
-  sha256sum -- "$archive"
+  sha256sum -- "$archive" | tee "$1/sha256.txt"
   if [[ $(od -An -N3 -tx1 -- "$archive" | tr -d '[:space:]') != 1f8b08 ]]; then
     printf 'Expected a gzip source distribution: %s\n' "$archive" >&2
     exit 1
@@ -104,17 +189,21 @@ verify_archive() (
   while IFS= read -r file; do
     cmp -- "$root/$file" "$source/$file"
   done < "$root/ci/sdist-files.txt"
-
 )
 
 verify_archive "$work/cabal"
-verify_archive "$work/stack"
+if [[ -z $candidate ]]; then
+  verify_archive "$work/stack"
+fi
 
-# Both extracted trees match the same tracked inputs.
+run_tests
+
+# The checked archive trees share the same source bytes.
 (
   cd -- "$work/cabal/unpacked"/ollama-demo-*
   cabal check
-  bash ci/check-doc-links.sh
+  bash ci/test-doc-links.sh "${stack_options[@]}"
+  bash ci/check-doc-links.sh "${stack_options[@]}"
   run_tests
   install_root=$(stack_project path --local-install-root)
   mkdir -- "$work/cabal/bin"

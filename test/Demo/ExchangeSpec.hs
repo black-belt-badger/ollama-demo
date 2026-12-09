@@ -3,8 +3,10 @@
 module Demo.ExchangeSpec (spec) where
 
 import Control.Monad.Except (runExceptT)
+import Control.Monad (forM_)
 import Data.Aeson (Value, decodeStrict', object, (.=))
 import qualified Data.ByteString as BS
+import qualified Data.ByteString.Lazy as Lazy
 import Data.Text (Text)
 import Demo.Exchange
 import Demo.Fixture
@@ -28,6 +30,7 @@ spec = describe "ticker tool loop" $ do
     case requests of
       [_, followUp] -> do
         let sent = decodeStrict' (requestBody followUp) :: Maybe Value
+            prompt = "Call lookup_cik with ticker AAPL to look up Apple's SEC CIK. Then reply with exactly the CIK digits from the tool, including leading zeros. Do not add any other text." :: Text
             expected = object
               [ "role" .= ("assistant" :: Text), "content" .= ("" :: Text)
               , "tool_calls" .= [callObject "provider-id", callObject "demo-1-2"]
@@ -38,7 +41,7 @@ spec = describe "ticker tool loop" $ do
               ]
         sent `shouldBe` Just (object
           [ "model" .= ("fixture" :: Text), "stream" .= False
-          , "messages" .= [object ["role" .= ("user" :: Text), "content" .= tickerPrompt],
+          , "messages" .= [object ["role" .= ("user" :: Text), "content" .= prompt],
               expected, resultMessage "provider-id", resultMessage "demo-1-2"]
           , "tools" .= [object
               [ "type" .= ("function" :: Text)
@@ -53,7 +56,16 @@ spec = describe "ticker tool loop" $ do
                 ]
               ]]
           ])
+        requestBody followUp `shouldSatisfy` BS.isInfixOf rawTicker
       _ -> expectationFailure "expected two tool loop requests"
+  it "inspects the ticker without changing the validated argument bytes" $ do
+    arguments <- either fail pure (validateObject rawTicker)
+    let call checked = ToolCall Nothing Nothing "lookup_cik" checked
+    lookupCik (call arguments) `shouldBe` Right "0000320193"
+    argumentBytes (call arguments) `shouldBe` Lazy.fromStrict rawTicker
+    forM_ ["{}", "{\"ticker\":null}", "{\"ticker\":17}"] $ \raw -> do
+      malformed <- either fail pure (validateObject raw)
+      lookupCik (call malformed) `shouldBe` Left "ticker must be a string"
   it "covers live workflow termination, a handler error and a one-turn limit" $ do
     (result, requests) <- withReplies [catalogue, withCalls, final "0000320193", withCalls, withCalls] $
       runExceptT . toolkit localSettings
@@ -91,8 +103,11 @@ catalogue = "{\"models\":[{\"name\":\"fixture:latest\"}]}"
 
 withCalls :: BS.ByteString
 withCalls = "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":["
-  <> "{\"id\":\"provider-id\",\"function\":{\"name\":\"lookup_cik\",\"arguments\":{\"ticker\":\"AAPL\"}}},"
+  <> "{\"id\":\"provider-id\",\"function\":{\"name\":\"lookup_cik\",\"arguments\":" <> rawTicker <> "}},"
   <> "{\"function\":{\"name\":\"lookup_cik\",\"arguments\":{\"ticker\":\"AAPL\"}}}]},\"done\":true}"
 
 final :: BS.ByteString -> BS.ByteString
 final reply = "{\"message\":{\"role\":\"assistant\",\"content\":\"" <> reply <> "\"},\"done\":true}"
+
+rawTicker :: BS.ByteString
+rawTicker = "{ \"ticker\" : \"AA\\u0050L\" }"

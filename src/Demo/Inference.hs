@@ -1,3 +1,4 @@
+{-# LANGUAGE BangPatterns #-}
 {-# LANGUAGE OverloadedStrings #-}
 
 module Demo.Inference
@@ -57,16 +58,7 @@ nativeInference :: Settings -> Client.Client -> Check Text
 nativeInference settings client = do
   catalogueModel <- modelRequired "--model" (generationModel settings) >>= localModel client
   runner <- traverse (need "invalid --runner" . nonEmptyText) (runnerName settings)
-  forM_ runner $ \selected -> do
-    let request = (defaultShowInput catalogueModel False)
-          { showSelection = SelectRunner (nonEmptyTextValue selected) }
-    result <- replyValue <$> single client "POST /api/show (runner discovery)" (prepareShowDiscovery request)
-    case result of
-      ShowDiscoveryModel description ->
-        ensure "selected runner is remote or has ambiguous backing; use a local runner" $
-          all (== DiscoveryUnknown)
-            [showDiscoveryRemoteHost description, showDiscoveryRemoteModel description]
-      ShowDiscoveryAllManifests _ -> throwError "expected one runner discovery description"
+  forM_ runner (localRunner client catalogueModel)
   model <- localInferenceModel catalogueModel
   options <- chatOptions Nothing []
   genOptions <- generateOptions
@@ -81,11 +73,12 @@ nativeInference settings client = do
     [ single client "native Chat" (prepareNativeChat controls Nothing chatRequest)
         >>= assertChat . inferenceReplyValue
     , do
-        (deltas, result) <- liftIO $
-          collectChat client (prepareNativeChatStream controls Nothing chatRequest)
+        (hasText, result) <- liftIO $
+          foldChat client (prepareNativeChatStream controls Nothing chatRequest)
             inferenceReplyValue (finalMessage . inferenceReplyValue) (const False)
+            (\seen part -> seen || nonBlank (chatContent part)) False
         void (completed "native Chat stream" result)
-        ensure "native Chat stream returned empty text" (nonBlank (deltaText deltas))
+        ensure "native Chat stream returned empty text" hasText
     , do
         reply <- single client "native Generate" $
           prepareNativeGenerate controls Nothing Nothing generateRequest
@@ -108,19 +101,18 @@ structured settings client = do
   model <- inferenceModelFor settings client "--model" (generationModel settings)
   options <- chatOptions Nothing []
   genOptions <- generateOptions
-  let prompt = "Return a JSON object with subject (a string, set to apple) and count (an integer, set to 2)."
+  let prompt = "Return a JSON object about a fruit with subject (its name as a string) and count (a quantity as an integer)."
+      verify :: Text -> IO (Either Client.StructuredOutputError Observation) -> Check ()
       verify label run = do
         result <- liftIO run
-        value <- either (throwError . ((label <> ": ") <>) . shown) pure result
-        ensure (label <> ": decoded an empty subject or negative count")
-          (nonBlank (subject value) && count value >= 0)
+        either (throwError . ((label <> ": ") <>) . shown) (const (pure ())) result
   independently
     [ verify "typed Chat" $ Client.runStructuredChat client ConfiguredServer $
         chatInput model [userMessage prompt] options
     , verify "typed Generate" $ Client.runStructuredGenerate client ConfiguredServer $
         generateInput model prompt "" genOptions
     ]
-  pure "Chat and Generate returned values conforming to the Observation codec"
+  pure "Chat and Generate decoded a string subject and integer count with the Observation codec"
 
 data ChatDeltas = ChatDeltas
   { deltaText :: Text
@@ -131,18 +123,36 @@ data ChatDeltas = ChatDeltas
 collectChat :: Client.Client -> PreparedStream part final -> (part -> ChatPart) -> (final -> ChatPart)
   -> (ChatPart -> Bool) -> IO (ChatDeltas, Either Client.ClientError (Client.StreamResult final))
 collectChat client request progress terminal stopAfter = do
-  fragments <- newIORef []
-  let remember part = modifyIORef' fragments (part :)
+  (ChatFragments text thinkingParts calls, result) <-
+    foldChat client request progress terminal stopAfter remember (ChatFragments [] [] [])
+  pure (ChatDeltas (Text.concat (reverse text)) (Text.concat (reverse thinkingParts))
+    (concat (reverse calls)), result)
+  where
+    remember (ChatFragments text thinkingParts calls) part =
+      let !content = chatContent part
+          !thought = fromMaybe "" (chatThinking part)
+          !tools = chatToolCalls part
+      in ChatFragments
+        (if Text.null content then text else content : text)
+        (if Text.null thought then thinkingParts else thought : thinkingParts)
+        (if null tools then calls else tools : calls)
+
+data ChatFragments = ChatFragments ![Text] ![Text] ![[ToolCall]]
+
+foldChat :: Client.Client -> PreparedStream part final -> (part -> ChatPart) -> (final -> ChatPart)
+  -> (ChatPart -> Bool) -> (a -> ChatPart -> a) -> a
+  -> IO (a, Either Client.ClientError (Client.StreamResult final))
+foldChat client request progress terminal stopAfter accumulate initial = do
+  fragments <- newIORef initial
+  let remember part = modifyIORef' fragments (`accumulate` part)
   result <- Client.runStreamWithTerminal client request
     (\record -> do
       let part = progress record
       remember part
       pure (if stopAfter part then Client.Stop else Client.Continue))
     (\final -> remember (terminal final) >> pure final)
-  parts <- reverse <$> readIORef fragments
-  let deltas = ChatDeltas (Text.concat (map chatContent parts))
-        (Text.concat (map (fromMaybe "" . chatThinking) parts)) (concatMap chatToolCalls parts)
-  pure (deltas, result)
+  retained <- readIORef fragments
+  pure (retained, result)
 
 streaming :: Settings -> Client.Client -> Check Text
 streaming settings client = do
@@ -191,7 +201,8 @@ streamTools settings client = do
   model <- inferenceModelFor settings client "--tool-model or --model" (toolModel settings)
   tool <- tickerTool
   options <- chatOptions Nothing [tool]
-  let request = prepareChatStream (destination settings) (chatInput model [userMessage tickerPrompt] options)
+  let prompt = "Call lookup_cik with ticker AAPL to look up Apple's SEC CIK. Once the tool answers, reply with the CIK from the tool."
+      request = prepareChatStream (destination settings) (chatInput model [userMessage prompt] options)
   (deltas, result) <- liftIO (collectChat client request id finalMessage (const False))
   display deltas
   void (completed "tool stream" result)
@@ -203,7 +214,7 @@ toolkit :: Settings -> Client.Client -> Check Text
 toolkit settings client = do
   model <- inferenceModelFor settings client "--tool-model or --model" (toolModel settings)
   tool <- tickerTool
-  options <- chatOptions Nothing [tool]
+  options <- chatOptions (Just (ThinkEnabled False)) [tool]
   let ask history = finalMessage <$> single client "tool loop Chat"
         (prepareChat ConfiguredServer (chatInput model history options))
   independently
@@ -211,8 +222,8 @@ toolkit settings client = do
         result <- liftIO (runToolLoop (turnLimit settings) ask lookupCik)
         reply <- either (throwError . shown) pure result
         message "Ticker answer" (answer reply)
-        ensure "expected at least one lookup and the fixture CIK in the final answer" $
-          handledCalls reply > 0 && "0000320193" `Text.isInfixOf` answer reply
+        ensure "expected at least one lookup and an exact final answer of 0000320193" $
+          handledCalls reply > 0 && Text.strip (answer reply) == "0000320193"
     , do
         result <- liftIO (runToolLoop (turnLimit settings) ask (const (Left "fixture handler failure")))
         case result of
@@ -226,9 +237,6 @@ toolkit settings client = do
 
 shortPrompt :: Text
 shortPrompt = "Say hello in one short sentence."
-
-nonBlank :: Text -> Bool
-nonBlank = not . Text.null . Text.strip
 
 boundedOptions :: Check InferenceOptions
 boundedOptions = do

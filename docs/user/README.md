@@ -23,8 +23,9 @@ Start Ollama and choose installed models with the capabilities shown by
 `list`. The default origin is `http://127.0.0.1:11434`. Use `--endpoint`
 for another HTTPS origin or numeric loopback HTTP address. The example
 uses Ollama 0.40.17 or later with the `ggml` runner. Run residency on a
-dedicated server or when nobody else is using the model. It explicitly
-unloads the selected model, even if it was resident when the workflow began.
+dedicated or otherwise idle server. Residency requires `--allow-residency`
+and an empty initial `/api/ps` inventory. Different model tags can share
+a resident runner.
 
 Local Chat and Generate requests require local model backing at dispatch.
 In local model workflows, `qwen3:local` selects `qwen3:latest` and
@@ -36,9 +37,9 @@ selectors can include a scheme such as `https://`. Catalogue checks treat
 `ollama.com` and `registry.ollama.ai` as the same public registry. Pull and
 Push send the supplied selector. For `--push-model`, `:local` is a literal
 registry tag.
-`native-inference` also checks the selected manifest when you supply
-`--runner`. A remote-backed runner fails before inference. Use the Cloud
-target and its cost opt-in to test hosted inference.
+`native-inference` and `embed-runner` also check the selected manifest when
+you supply `--runner`. A remote-backed runner or an inconclusive description
+fails before inference. Use the Cloud target and its cost opt-in to test hosted inference.
 
 ```bash
 ollama pull qwen3:0.6b
@@ -53,17 +54,21 @@ stack run ollama-demo -- run all --target local \
 These example models occupy roughly 5 GB of disk before the server allocates
 runtime memory. Choose a smaller subset by naming individual workflows if
 storage or memory is limited. The `tool-loop` uses an in-process AAPL
-lookup fixture and submits its result to a real model. The `streaming`
+lookup fixture, submits its result to a real model and checks for the exact
+CIK digits in the final answer. It requests thinking off to leave the token
+budget available for the call and answer. The `streaming`
 workflow completes Chat and Generate streams and stops a separate Chat
-stream through a callback after receiving text. `thinking` and
-`stream-tools` have their own model capability checks in the resulting
-stream. The default `--max-turns` is four Chat calls per normal tool loop.
+stream through a callback after receiving text. `thinking` checks for
+separate thinking and answer text. `stream-tools` checks the structured
+AAPL lookup in the first streamed reply. The default `--max-turns` is
+four Chat calls per normal tool loop.
 Use `--timeout`, `--headers-timeout` and `--idle-timeout` to change the
 per-call deadlines in seconds.
 
 | Opt-in | Effect and prerequisites |
 | --- | --- |
-| `--allow-mutations` | Enables `pull`, `scratch-models` and `blobs`. Supply `--pull-model` for a registry download. Pull installs or updates that tag. Scratch checks create random temporary tags and attempt to delete them. On Ctrl-C, the CLI waits for any in-flight scratch mutation to finish or reach its deadline, then attempts cleanup within the configured per-call timeouts before exiting. Cleanup errors identify the affected tag. A server that commits after the Client deadline can leave a tag behind. The digest-verified blob upload retains a small blob. Use a disposable store if you need to avoid leaving changes on the server. |
+| `--allow-residency` | Allows the residency workflow to load a model for up to one minute and request unload when the initial running inventory is empty. Ctrl-C waits for an in-flight load to reach its reply or deadline, then attempts unload and checks the running inventory before exiting. A load that commits after cleanup expires on its keep-alive timer. |
+| `--allow-mutations` | Enables `pull`, `scratch-models` and `blobs`. Supply `--pull-model` for a registry download. Pull checks terminal success and tag presence after each mode. Scratch checks create random temporary tags and attempt to delete them. On Ctrl-C, the CLI waits for any in-flight scratch mutation to finish or reach its deadline, then attempts cleanup within the configured per-call timeouts before exiting. Cleanup errors identify the affected tag, including when a mutation may commit after the cleanup read. The digest-verified blob upload retains a small blob. Use a disposable store if you need to avoid leaving changes on the server. |
 | `--allow-push` | Enables `push` in single and streaming modes. Supply `--push-model` for an installed tag in a registry namespace you can write to. Both modes can publish or overwrite the remote tag. |
 | `--allow-server-account` | Lets the configured server use its own signed-in account for usage, balance, and account details. Web routes also require `--allow-cloud-cost`. |
 | `--allow-server-account --allow-account-changes` | Enables a **named** `signout` or `disconnect` run on a disposable signed-in server. Supply the encoded `--disconnect-key` for `disconnect`. Both routes can end the signed-in session. An all-workflows run always skips them. |
@@ -90,9 +95,9 @@ stack run ollama-demo -- run chat --target cloud \
 ```
 
 For a broader run, use `run all --target cloud --allow-cloud-cost` with
-`--model`, `--thinking-model`, `--tool-model`, `--embed-model` and
-`--decision-model` chosen for the hosted routes. If a hosted embedding
-model is unavailable, exercise named workflows and record that gap.
+`--model`, `--thinking-model`, `--tool-model` and `--decision-model` chosen
+for the hosted routes. Embedding workflows are local. A named Cloud
+embedding run fails as incompatible and a Cloud all-workflows run skips them.
 Cloud account routes use the environment key. The public catalogue
 works anonymously. The Demo reports account route outcomes without
 printing credentials or account details. Use `--search-query` and

@@ -24,10 +24,17 @@ contracts and pairs each prepared request with its response decoder.
 
 [Editable component diagram](components.puml)
 
-See the pinned [Ollama Client architecture](https://github.com/black-belt-badger/ollama-client/blob/39f1d839a140da8840ed21b4a17bafb9a9de8e0a/docs/developer/architecture/README.md)
-and [Ollama API architecture](https://github.com/black-belt-badger/ollama-api/blob/c1cb4a9c6287ba3976c48261fe85cd6bf2853857/docs/developer/architecture/README.md)
+See the pinned [Ollama Client architecture](https://github.com/black-belt-badger/ollama-client/blob/a42f442e8ab5d15edf90c28dab2a04b889da3c19/docs/developer/architecture/README.md)
+and [Ollama API architecture](https://github.com/black-belt-badger/ollama-api/blob/4733e4d47d3b259fe4c00942835c35a8dae3b724/docs/developer/architecture/README.md)
 for library internals. The [coverage table](../coverage.md) maps the other
 workflows to prepared operations.
+
+The ticker handler reads `ticker` from a decoded view of the validated
+argument bytes. A focused API accessor such as `decodeCheckedObject` could
+replace `decode (argumentBytes call)` with `decodeCheckedObject (toolCallArguments call)`.
+Demo uses the pinned `objectEncoding` to share byte extraction with tool
+display. The assistant message replays the original `CheckedObject`, which
+preserves the argument's spacing and key order.
 
 ## Streaming workflow
 
@@ -42,8 +49,9 @@ model selector.
 
 [Full-size streaming diagram](streaming.svg) · [Editable streaming sequence](streaming.puml)
 
-The completion checks retain progress in arrival order, include any terminal
-text and require nonblank text. On the separate Chat stop probe, `collectChat`
+The display workflows retain text, thinking and tool-call deltas in arrival
+order, including the terminal record. Native Chat completion tracks whether
+any nonblank answer text arrived. On the separate Chat stop probe, `collectChat`
 saves the progress fragment before returning `Stop` on the first fragment
 with nonblank answer text. Client returns `Right Stopped` and discards buffered
 records. The Demo checks that partial text was retained. A terminal reply

@@ -5,7 +5,7 @@ module Main (main) where
 import Control.Exception (AsyncException(UserInterrupt), catch, throwIO, try)
 import Control.Monad (unless, when)
 import Control.Monad.Except (runExceptT)
-import Data.Char (isSpace)
+import Data.Char (isControl, isSpace)
 import Data.Maybe (catMaybes, isJust)
 import Data.Text (Text)
 import qualified Data.Text as Text
@@ -69,8 +69,11 @@ die :: Text -> IO a
 die problem = Text.hPutStrLn stderr problem >> exitFailure
 
 report :: Text -> Outcome -> IO ()
-report name result = Text.putStrLn (prefix <> " " <> name <> ": " <> reason)
+report name result = Text.putStrLn (prefix <> " " <> safeName <> ": " <> reason)
   where
+    safeName
+      | Text.any (\c -> isControl c || c == '\x2028' || c == '\x2029') name = shown name
+      | otherwise = name
     (prefix, reason) = case result of
       Pass details -> ("PASS", details)
       Fail details -> ("FAIL", details)
@@ -140,6 +143,7 @@ settingsOptions = makeSettings
       Settings selected allowed False model think (tools <|> model) embed decision pull push runner key query url turns
     flags = catMaybes <$> sequenceA
       [ optional (flag' Mutation (long "allow-mutations" <> help "Allow local pulls, scratch models and blob uploads"))
+      , optional (flag' Residency (long "allow-residency" <> help "Allow local load and unload when the running inventory is empty"))
       , optional (flag' Push (long "allow-push" <> help "Allow publishing the specified model to its registry"))
       , optional (flag' CloudCost (long "allow-cloud-cost" <> help "Allow cloud inference and web requests"))
       , optional (flag' ServerAccount (long "allow-server-account" <> help "Allow use of the local server's signed-in account"))

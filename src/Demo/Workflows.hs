@@ -15,7 +15,7 @@ workflows =
   , both "catalogue" "public model catalogue" Models.catalogue
   , local "show" "--model installed locally" Models.inspectModel
   , local "running" "running Ollama server" Models.running
-  , local "residency" "--model installed locally; controls model residency (#5)" Models.residency
+  , transfer "residency" Residency "--model installed locally; /api/ps initially empty (#5)" Models.residency
   , inference "chat" "--model with Chat support" Inference.chat
   , inference "generate" "--model with Generate support" Inference.generate
   , local "native-inference" "--model supporting Chat and Generate; optional --runner" Inference.nativeInference
@@ -24,7 +24,7 @@ workflows =
   , inference "thinking" "--thinking-model emitting thinking and answer text (#6)" Inference.thinking
   , inference "stream-tools" "--tool-model (or --model) supporting streamed tools (#6)" Inference.streamTools
   , local "tool-loop" "--tool-model (or --model) supporting tools; --max-turns (#4)" Inference.toolkit
-  , inference "embeddings" "--embed-model supporting text embeddings" Services.embeddings
+  , local "embeddings" "--embed-model supporting text embeddings" Services.embeddings
   , local "embed-runner" "--embed-model and supported --runner" Services.embedWithRunner
   , inference "decision" "--decision-model supporting System One" Services.decision
   , transfer "pull" Mutation "--pull-model from an accessible registry; optional --runner" Models.pull

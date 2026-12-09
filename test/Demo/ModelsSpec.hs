@@ -4,14 +4,14 @@ module Demo.ModelsSpec (spec) where
 
 import Control.Concurrent (newEmptyMVar, putMVar, takeMVar, threadDelay, throwTo)
 import Control.Concurrent.Async (Async, asyncThreadId, wait, withAsync)
-import Control.Exception (AsyncException(UserInterrupt), finally, try)
+import Control.Exception (AsyncException(UserInterrupt), bracket, finally, try)
 import Control.Monad (forM_)
 import Control.Monad.Except (runExceptT)
 import Data.Aeson (Key, Value(Number), decodeStrict', encode, object, withObject, (.:), (.=))
 import Data.Aeson.Types (parseMaybe)
 import qualified Data.ByteString.Char8 as BS
 import qualified Data.ByteString.Lazy as Lazy
-import Data.IORef (modifyIORef', newIORef, readIORef)
+import Data.IORef (atomicModifyIORef', modifyIORef', newIORef, readIORef, writeIORef)
 import Data.List (find, isPrefixOf)
 import Data.Maybe (mapMaybe)
 import Data.Text (Text)
@@ -23,9 +23,10 @@ import Demo.Runner (Settings(generationModel, pullModel, pushModel))
 import GHC.Conc (ThreadStatus(ThreadRunning), threadStatus)
 import System.Environment (getEnvironment)
 import System.Exit (ExitCode(..))
+import System.IO (hClose)
 import System.IO.Temp (withSystemTempDirectory)
 import System.Process
-  ( CreateProcess(..), StdStream(CreatePipe), getProcessExitCode, interruptProcessGroupOf
+  ( CreateProcess(..), StdStream(CreatePipe, UseHandle), createPipe, getProcessExitCode, interruptProcessGroupOf
   , proc, readCreateProcessWithExitCode, waitForProcess, withCreateProcess
   )
 import System.Timeout (timeout)
@@ -46,6 +47,62 @@ spec = describe "local model workflows" $ do
       ]
     map (decodeStrict' . requestBody) (filter ((== "POST /api/generate HTTP/1.1") . requestLine) requests)
       `shouldBe` map (Just . keepAliveRequest) ["1m", Number 0]
+  it "leaves an initially resident alias untouched" $ do
+    (result, requests) <- withReplies [installedModel, catalogueBody ["ollama.com/library/FIXTURE"]]
+      (runExceptT . residency localSettings)
+    result `shouldBe` Left "residency requires an empty running-model inventory (/api/ps)"
+    map requestLine requests `shouldBe` ["GET /api/tags HTTP/1.1", "GET /api/ps HTTP/1.1"]
+  it "leaves a runner shared by distinct tags untouched" $ do
+    let catalogue = "{\"models\":[{\"name\":\"fixture:latest\",\"digest\":\"shared\"},{\"name\":\"copy:latest\",\"digest\":\"shared\"}]}"
+        initial = "{\"models\":[{\"name\":\"fixture:latest\",\"digest\":\"shared\"}]}"
+    inventory <- newIORef initial
+    let respond request = case requestLine request of
+          "GET /api/tags HTTP/1.1" -> pure (200, catalogue)
+          "GET /api/ps HTTP/1.1" -> (,) 200 <$> readIORef inventory
+          "POST /api/generate HTTP/1.1" -> do
+            writeIORef inventory "{\"models\":[]}"
+            pure (500, "{}")
+          _ -> fail "unexpected residency route"
+        settings = localSettings { generationModel = Just "copy" }
+    (result, requests) <- withServer respond $ \origin ->
+      withClientAt origin (runExceptT . residency settings)
+    result `shouldBe` Left "residency requires an empty running-model inventory (/api/ps)"
+    map requestLine requests `shouldBe` ["GET /api/tags HTTP/1.1", "GET /api/ps HTTP/1.1"]
+    readIORef inventory `shouldReturn` initial
+  it "unloads its model when Ctrl-C arrives after load and before unload" $ do
+    observation <- newEmptyMVar
+    release <- newEmptyMVar
+    psCalls <- newIORef (0 :: Int)
+    let respond request = case requestLine request of
+          "GET /api/tags HTTP/1.1" -> pure (200, installedModel)
+          "GET /api/ps HTTP/1.1" -> do
+            number <- atomicModifyIORef' psCalls (\n -> (n + 1, n))
+            if number == 1
+              then putMVar observation () >> takeMVar release >> pure (200, installedModel)
+              else pure (200, "{\"models\":[]}")
+          "POST /api/generate HTTP/1.1" -> case decodeStrict' (requestBody request) of
+            value | value == Just (keepAliveRequest "1m") -> pure (200, "{\"done\":true,\"done_reason\":\"load\"}")
+                  | value == Just (keepAliveRequest (Number 0)) -> pure (200, "{\"done\":true,\"done_reason\":\"unload\"}")
+            _ -> fail "unexpected residency request body"
+          _ -> fail "unexpected residency route"
+        command origin = (proc "ollama-demo" ["run", "residency", "--allow-residency",
+          "--endpoint", Text.unpack origin, "--model", "fixture", "--timeout", "2"])
+          { create_group = True, std_out = CreatePipe, std_err = CreatePipe }
+    (result, requests) <- withServer respond $ \origin -> timeout 6000000 $
+      withCreateProcess (command origin) $ \_ output errors child -> do
+        takeMVar observation
+        (interruptProcessGroupOf child >> waitForProcess child) `finally` putMVar release ()
+          >>= (`shouldBe` ExitFailure 130)
+        forM_ output $ \handle -> do
+          content <- BS.hGetContents handle
+          content `shouldSatisfy` BS.isInfixOf "After unload:"
+          content `shouldSatisfy` (not . BS.isInfixOf "PASS residency:")
+        forM_ errors $ \handle -> BS.hGetContents handle `shouldReturn` "Interrupted by Ctrl-C\n"
+    result `shouldBe` Just ()
+    map requestLine requests `shouldBe`
+      [ "GET /api/tags HTTP/1.1", "GET /api/ps HTTP/1.1", "POST /api/generate HTTP/1.1"
+      , "GET /api/ps HTTP/1.1", "POST /api/generate HTTP/1.1", "GET /api/ps HTTP/1.1"
+      ]
   it "fails before inference for remote-backed models and malformed backing metadata" $ do
     mapM_ (\catalog -> do
       (result, requests) <- withReplies [catalog] (runExceptT . chat localSettings)
@@ -54,6 +111,22 @@ spec = describe "local model workflows" $ do
       [ "{\"models\":[{\"model\":\"fixture:latest\",\"remote_host\":\"https://ollama.com\"}]}"
       , "{\"models\":[{\"model\":\"fixture:latest\",\"remote_host\":false}]}"
       ]
+  it "checks all alias rows for conflicting backing regardless of catalogue order" $ do
+    let local = "{\"name\":\"fixture:latest\"}"
+        remote = "{\"model\":\"ollama.com/library/FIXTURE\",\"remote_model\":\"cloud-fixture\"}"
+        alias = "{\"model\":\"ollama.com/library/FIXTURE\",\"name\":\"fixture:latest\"}"
+        twoRows a b = "{\"models\":[" <> a <> "," <> b <> "]}"
+        tagRoute = "GET /api/tags HTTP/1.1"
+    forM_ [twoRows local remote, twoRows remote local] $ \body -> do
+      (result, requests) <- withReplies [body] (runExceptT . chat localSettings)
+      result `shouldBe` Left "required model is remote or has ambiguous backing; use an installed local model"
+      map requestLine requests `shouldBe` [tagRoute]
+    let answer = "{\"message\":{\"role\":\"assistant\",\"content\":\"Hello\"},\"done\":true}"
+    forM_ [twoRows local alias, twoRows alias local] $ \body -> do
+      (result, requests) <- withReplies [body, answer] (runExceptT . chat localSettings)
+      result `shouldBe` Right "decoded a complete Chat response with text"
+      map requestLine requests `shouldBe` [tagRoute, "POST /api/chat HTTP/1.1"]
+      mapM (requestField "model") (drop 1 requests) `shouldReturn` ["registry.ollama.ai/library/fixture:latest:local"]
   it "binds Show, Chat and Generate to the underlying tag for an explicit local source" $ do
     checkLocalSelector "fixture:local" ["fixture:local", "fixture:latest"]
       "registry.ollama.ai/library/fixture:latest"
@@ -110,7 +183,7 @@ spec = describe "local model workflows" $ do
     (ambiguous, _) <- withReplies ["{\"models\":[{\"name\":\"fixture:latest\",\"model\":\"fixture:local\"}]}"]
       (runExceptT . chat local)
     ambiguous `shouldBe` Left "local catalogue entry has conflicting model names"
-  it "sends the original pull selector twice and checks the normalized installed tag after each mode" $ do
+  it "reports terminal success and catalogue presence when streaming Pull leaves the catalogue unchanged" $ do
     let models =
           [ ("fixture:1b:cloud", "fixture:1b-cloud")
           , ("fixture:1b-cloud", "fixture:1b-cloud")
@@ -122,7 +195,7 @@ spec = describe "local model workflows" $ do
     forM_ models $ \(selector, tag) -> do
       (result, requests) <- withReplies
         (pullReplies [tag] [tag]) (runExceptT . pull (localSettings { pullModel = Just selector }))
-      result `shouldBe` Right "single and streaming pulls completed and the registry model is installed"
+      result `shouldBe` Right "both pull modes reported terminal success; the requested tag was present after each"
       map requestLine requests `shouldBe` concat (replicate 2 ["POST /api/pull HTTP/1.1", "GET /api/tags HTTP/1.1"])
       let payload streamed = object ["model" .= selector, "stream" .= streamed]
       map (decodeStrict' . requestBody) (filter ((== "POST /api/pull HTTP/1.1") . requestLine) requests)
@@ -176,6 +249,57 @@ spec = describe "local model workflows" $ do
     checkInterruptedScratch DuringCopy 500
   it "reports the tag and cleanup failure when Ctrl-C interrupts a scratch delete" $
     checkInterruptedScratch DuringDelete 500
+  it "reports an uncertain scratch tag when Copy commits after the cleanup snapshot" $ do
+    tags <- newIORef ["fixture:latest"]
+    snapshot <- newEmptyMVar
+    committed <- newEmptyMVar
+    readsSoFar <- newIORef (0 :: Int)
+    let respond request = case requestLine request of
+          "GET /api/tags HTTP/1.1" -> do
+            number <- atomicModifyIORef' readsSoFar (\n -> (n + 1, n + 1))
+            names <- readIORef tags
+            if number == 3
+              then putMVar snapshot () >> takeMVar committed >> pure (200, catalogueBody names)
+              else pure (200, catalogueBody names)
+          "POST /api/copy HTTP/1.1" -> do
+            tag <- requestField "destination" request
+            takeMVar snapshot
+            modifyIORef' tags (tag :)
+            putMVar committed ()
+            pure (200, "")
+          _ -> pure (500, "{}")
+    (result, requests) <- withServer respond $ \origin -> timeout 7000000 $
+      readCreateProcessWithExitCode (scratchCommand origin ["--timeout", "1"]) ""
+    names <- readIORef tags
+    case (result, names) of
+      (Just (code, output, errors), [tag, "fixture:latest"]) -> do
+        code `shouldBe` ExitFailure 1
+        output `shouldContain` "TimedOut"
+        output `shouldContain` "mutation completion is uncertain"
+        errors `shouldContain` ("Scratch cleanup failed for " <> show tag)
+        map requestLine requests `shouldNotContain` ["DELETE /api/delete HTTP/1.1"]
+      _ -> expectationFailure ("expected a late scratch commit and failure, found " <> show (result, names))
+  it "reports an I/O failure during lifecycle work with its scratch tag" $
+    bracket createPipe (\(reader, writer) -> hClose reader `finally` hClose writer) $ \(reader, writer) -> do
+      hClose reader
+      tags <- newIORef ["fixture:latest"]
+      let respond request = case requestLine request of
+            "GET /api/tags HTTP/1.1" -> (\names -> (200, catalogueBody names)) <$> readIORef tags
+            "POST /api/copy HTTP/1.1" -> do
+              tag <- requestField "destination" request
+              modifyIORef' tags (tag :)
+              pure (200, "")
+            _ -> pure (500, "{}")
+      (result, _) <- withServer respond $ \origin -> timeout 6000000 $
+        withCreateProcess (scratchCommand origin ["--timeout", "1"])
+          { std_out = CreatePipe, std_err = UseHandle writer } $ \_ output _ child -> do
+            waitForProcess child `shouldReturn` ExitFailure 1
+            forM_ output $ \handle -> do
+              content <- BS.hGetContents handle
+              content `shouldSatisfy` BS.isInfixOf "FAIL scratch-models: Scratch cleanup failed for \"ollama-demo-"
+              content `shouldSatisfy` BS.isInfixOf "could not write cleanup diagnostic:"
+              content `shouldSatisfy` (not . BS.isInfixOf "scratch directory:")
+      result `shouldBe` Just ()
   it "deletes a confirmed scratch copy when interrupted during normal cleanup" $ do
     tags <- newIORef ["fixture:latest"]
     copied <- newEmptyMVar
@@ -284,6 +408,10 @@ checkLocalSelector selector tags boundTag = do
 data ScratchPhase = DuringCopy | DuringDelete
   deriving (Eq)
 
+scratchCommand :: Text -> [String] -> CreateProcess
+scratchCommand origin extra = proc "ollama-demo" $
+  ["run", "scratch-models", "--endpoint", Text.unpack origin, "--model", "fixture", "--allow-mutations"] ++ extra
+
 checkInterruptedScratch :: ScratchPhase -> Int -> Expectation
 checkInterruptedScratch interruptAt deleteStatus = do
   tags <- newIORef ["fixture:latest"]
@@ -308,8 +436,7 @@ checkInterruptedScratch interruptAt deleteStatus = do
             then modifyIORef' tags (filter (/= tag)) >> pure (200, "")
             else pure (deleteStatus, "{\"error\":\"fixture refused to delete\"}")
         _ -> fail ("unexpected request: " <> show request)
-      command origin = (proc "ollama-demo" ["run", "scratch-models", "--endpoint", Text.unpack origin,
-        "--model", "fixture", "--allow-mutations", "--timeout", "2"])
+      command origin = (scratchCommand origin ["--timeout", "2"])
         { create_group = True, std_out = CreatePipe, std_err = CreatePipe }
   (result, requests) <- withServer respond $ \origin -> timeout 6000000 $
     withCreateProcess (command origin) $ \_ output errors child -> do

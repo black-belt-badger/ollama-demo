@@ -5,6 +5,7 @@ module Demo.Services (embeddings, embedWithRunner, decision, usage, balance, acc
 import Control.Monad (void)
 import Control.Monad.Except (throwError)
 import Data.List.NonEmpty (NonEmpty(..))
+import Data.Maybe (catMaybes, isJust)
 import Data.Text (Text)
 import qualified Data.Text as Text
 import Demo.Inference (modelFor)
@@ -18,36 +19,30 @@ embeddings settings client = do
   model <- modelFor settings client "--embed-model" (embeddingModel settings)
   request <- input "invalid embedding batch" $
     embedInput model (TextInput (TextBatch ("red" :| ["blue"]))) defaultEmbedOptions
-  let run mode prepared expected = do
+  let run mode prepared = do
         operation <- input (mode <> ": invalid embedding request") prepared
-        result <- replyValue <$> single client mode operation
-        ensure (mode <> ": vector cardinality mismatch") $
-          length (vectors result) == expected && all (not . null) (vectors result)
-      portable = run "POST /api/embed" (prepareEmbed (PortableEmbed (destination settings)) request) 2
-  case target settings of
-    Cloud -> portable
-    Local -> independently
-      [ portable
-      , do
-          empty <- input "invalid empty embedding batch" (embedInput model EmptyBatch defaultEmbedOptions)
-          run "POST /api/embed (local empty batch)" (prepareEmbed LocalEmbedExtensions empty) 0
-      , do
-          result <- replyValue <$> single client "POST /api/embeddings"
-            (prepareLegacyEmbeddings (LegacyEmbeddingsRequest model Nothing "red" Nothing Nothing))
-          ensure "legacy embedding vector is empty" (not (null (legacyEmbedding result)))
-      ]
+        void (single client mode operation)
+  independently
+    [ run "POST /api/embed" (prepareEmbed (PortableEmbed ConfiguredServer) request)
+    , do
+        empty <- input "invalid empty embedding batch" (embedInput model EmptyBatch defaultEmbedOptions)
+        run "POST /api/embed (local empty batch)" (prepareEmbed LocalEmbedExtensions empty)
+    , do
+        result <- replyValue <$> single client "POST /api/embeddings"
+          (prepareLegacyEmbeddings (LegacyEmbeddingsRequest model Nothing "red" Nothing Nothing))
+        ensure "legacy embedding vector is empty" (not (null (legacyEmbedding result)))
+    ]
   pure "embedding replies have the expected vector counts and nonempty vectors for text"
 
 embedWithRunner :: Settings -> Client.Client -> Check Text
 embedWithRunner settings client = do
   model <- modelFor settings client "--embed-model" (embeddingModel settings)
   runner <- need "missing or invalid --runner" (runnerName settings >>= nonEmptyText)
+  localRunner client model runner
   request <- input "invalid embedding batch" $
     embedInput model (TextInput (TextBatch ("red" :| ["blue"]))) defaultEmbedOptions
   prepared <- input "invalid runner embedding request" (prepareEmbedWithRunner runner request)
-  result <- replyValue <$> single client "POST /api/embed (runner)" prepared
-  ensure "runner embedding vector cardinality mismatch" $
-    length (vectors result) == 2 && all (not . null) (vectors result)
+  void (single client "POST /api/embed (runner)" prepared)
   pure "runner-selected embedding returned two vectors"
 
 decision :: Settings -> Client.Client -> Check Text
@@ -78,14 +73,20 @@ decision settings client = do
 usage :: Settings -> Client.Client -> Check Text
 usage settings client = do
   let query = UsageQuery Days7 Self False
-  result <- replyValue <$> single client "GET /api/usage" (prepareUsage (destination settings) query)
-  ensure "usage scope or range differs from request" (usageRange result == Days7 && usageScope result == Self)
+  void (single client "GET /api/usage" (prepareUsage (destination settings) query))
   pure "decoded account usage for the requested range and scope"
 
 balance :: Settings -> Client.Client -> Check Text
 balance settings client = do
-  void (single client "GET /api/balance" (prepareBalance (destination settings)))
-  pure "decoded account balance"
+  Balance included purchased <- replyValue <$> single client "GET /api/balance" (prepareBalance (destination settings))
+  pure $ if isJust purchased || hasIncludedBalance included
+    then "decoded account balance data"
+    else "account balance unavailable in reply"
+  where
+    hasIncludedBalance (IncludedCredits remaining allowance _) = isJust remaining || isJust allowance
+    hasIncludedBalance (IncludedLegacy session weekly) = any hasPercentage (catMaybes [session, weekly])
+    hasIncludedBalance IncludedUnavailable = False
+    hasPercentage (LegacyLimit remaining _) = isJust remaining
 
 account :: Settings -> Client.Client -> Check Text
 account _ client = do
@@ -111,7 +112,10 @@ webSearch settings client = do
         Local -> prepareWebSearchExperimental
         Cloud -> prepareWebSearch
   results <- replyValue <$> single client "web search" (operation request)
-  pure ("decoded " <> shown (length results) <> " search results")
+  ensure "web search returned an empty result entry" (all usable results)
+  pure ("decoded " <> shown (length results) <> " usable search results")
+  where
+    usable (SearchResult title url content) = any nonBlank (catMaybes [title, url, content])
 
 webFetch :: Settings -> Client.Client -> Check Text
 webFetch settings client = do

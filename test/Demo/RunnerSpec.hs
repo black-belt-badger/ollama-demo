@@ -4,8 +4,12 @@ module Demo.RunnerSpec (spec) where
 
 import Control.Monad.Except (runExceptT)
 import Data.IORef (modifyIORef', newIORef, readIORef)
+import Data.List (isPrefixOf)
 import Demo.Fixture (localSettings)
 import Demo.Runner
+import Demo.Workflows (workflows)
+import System.Exit (ExitCode(..))
+import System.Process (readProcessWithExitCode)
 import Test.Hspec
 
 spec :: Spec
@@ -35,6 +39,36 @@ spec = describe "workflow selection" $ do
     result <- runSelection quiet (take 3 cases) localSettings All unexpected
     outcomeSucceeded result `shouldBe` False
     outcomeSucceeded (result ++ [Pass "ran"]) `shouldBe` True
+  it "prints one result line and one summary for a multiline unknown selector" $ do
+    (code, output, errors) <- readProcessWithExitCode "ollama-demo" ["run", "missing\nFAIL forged\r\ESC"] ""
+    code `shouldBe` ExitFailure 1
+    lines output `shouldBe`
+      [ "FAIL \"missing\\nFAIL forged\\r\\ESC\": unknown workflow (see list)"
+      , "Summary: 0 passed, 1 failed, 0 skipped"
+      ]
+    errors `shouldBe` ""
+  it "lists embeddings as local and excludes them from both forms of Cloud selection" $ do
+    (_, listing, _) <- readProcessWithExitCode "ollama-demo" ["list"] ""
+    filter ("embeddings " `isPrefixOf`) (lines listing) `shouldBe`
+      ["embeddings [local]  --embed-model supporting text embeddings"]
+    let cloud = localSettings { target = Cloud, hasCloudKey = True, permissions = [CloudCost] }
+    (code, output, _) <- readProcessWithExitCode "ollama-demo"
+      ["run", "embeddings", "--target", "cloud", "--allow-cloud-cost"] ""
+    code `shouldBe` ExitFailure 1
+    lines output `shouldBe`
+      ["FAIL embeddings: incompatible with this target", "Summary: 0 passed, 1 failed, 0 skipped"]
+    let embeddingWorkflows = filter ((== "embeddings") . workflowName) workflows
+    runSelection quiet embeddingWorkflows cloud All unexpected
+      `shouldReturn` [Skip "incompatible with this target"]
+  it "requires a separate residency opt-in even when other mutations are allowed" $ do
+    let selected = filter ((== "residency") . workflowName) workflows
+        mutations = localSettings { permissions = [Mutation] }
+    runSelection quiet selected mutations All unexpected
+      `shouldReturn` [Skip "requires --allow-residency"]
+    runSelection quiet selected mutations (Named "residency") unexpected
+      `shouldReturn` [Fail "requires --allow-residency"]
+    runSelection quiet selected (mutations { permissions = [Residency] }) (Named "residency")
+      (const (pure (Pass "dispatched"))) `shouldReturn` [Pass "dispatched"]
   where
     quiet _ _ = pure ()
     unexpected _ = expectationFailure "ineligible workflow executed" >> pure (Fail "unexpected execution")
