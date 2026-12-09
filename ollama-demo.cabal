@@ -19,12 +19,30 @@ source-repository head
 library
   exposed-modules:
       Demo.Exchange
+      Demo.Inference
+      Demo.Models
+      Demo.Runner
+      Demo.Services
+      Demo.Workflows
   other-modules:
       Paths_ollama_demo
   hs-source-dirs:
       src
+  ghc-options: -Wall -Wcompat
   build-depends:
-      base ==4.20.*
+      aeson
+    , async
+    , autodocodec
+    , base ==4.20.*
+    , bytestring
+    , containers
+    , filepath
+    , mtl
+    , ollama-api
+    , ollama-client
+    , temporary
+    , text
+    , transformers
   default-language: Haskell2010
 
 executable ollama-demo
@@ -33,13 +51,14 @@ executable ollama-demo
       Paths_ollama_demo
   hs-source-dirs:
       app
-  ghc-options: -threaded
+  ghc-options: -Wall -Wcompat -threaded
   build-depends:
       base ==4.20.*
-    , brick
+    , mtl
     , ollama-client
     , ollama-demo
-    , vty
+    , optparse-applicative
+    , text
   default-language: Haskell2010
 
 test-suite spec
@@ -47,13 +66,30 @@ test-suite spec
   main-is: Spec.hs
   other-modules:
       Demo.ExchangeSpec
+      Demo.Fixture
+      Demo.InferenceSpec
+      Demo.ModelsSpec
+      Demo.RunnerSpec
       Paths_ollama_demo
   hs-source-dirs:
       test
+  ghc-options: -Wall -Wcompat -threaded
+  build-tools:
+      ollama-demo
   build-tool-depends:
       hspec-discover:hspec-discover
   build-depends:
-      base ==4.20.*
+      aeson
+    , async
+    , base ==4.20.*
+    , bytestring
     , hspec
+    , mtl
+    , network
+    , ollama-api
+    , ollama-client
     , ollama-demo
+    , process
+    , temporary
+    , text
   default-language: Haskell2010

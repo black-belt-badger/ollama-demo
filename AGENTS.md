@@ -6,11 +6,12 @@ owns the integration CLI. See [requirements](docs/developer/requirements/future.
 [current state](.agents/present.md), [project history](.agents/past.md),
 [user instructions](docs/user/README.md) and [verification](docs/verification.md).
 
-Keep the Brick interface in [app](app/) and testable conversation behavior in
-[src](src/). Use the public Client API for live execution and keep tests
-deterministic and offline. Add Hspec examples for changed behavior. Edit
+Keep the CLI in [app](app/) and testable workflow behavior in [src](src/).
+Use the public Client API for live execution and keep tests deterministic
+and offline. Add Hspec examples for changed behavior. Edit
 [package.yaml](package.yaml) for package configuration.
 
-Run `bash ci/verify.sh`, exercise changed keyboard interactions in a terminal
-and record the results in the pull request. Review the diff and green CI before
-merging. See [provider setup](.agents/README.md) for native integrations.
+Run `bash ci/verify.sh`, exercise changed command and interruption behavior
+in a terminal and record the results in the pull request. Review the diff
+and green CI before merging. See [provider setup](.agents/README.md) for
+native integrations.

@@ -2,18 +2,21 @@ name: ollama-demo
 version: 0.1.0.0
 license: MIT
 github: black-belt-badger/ollama-demo
+ghc-options: [-Wall, -Wcompat]
 dependencies: [base >= 4.20 && < 4.21]
 library:
   source-dirs: src
+  dependencies: [aeson, async, autodocodec, bytestring, containers, filepath, mtl, ollama-api, ollama-client, temporary, text, transformers]
 executables:
   ollama-demo:
     main: Main.hs
     ghc-options: -threaded
     source-dirs: app
-    dependencies: [ollama-demo, brick, vty, ollama-client]
+    dependencies: [mtl, ollama-demo, ollama-client, optparse-applicative, text]
 tests:
   spec:
     main: Spec.hs
+    ghc-options: -threaded
     source-dirs: test
-    dependencies: [ollama-demo, hspec]
-    build-tools: [hspec-discover]
+    dependencies: [aeson, async, bytestring, hspec, mtl, network, ollama-api, ollama-client, ollama-demo, process, temporary, text]
+    build-tools: [hspec-discover, "ollama-demo:ollama-demo"]

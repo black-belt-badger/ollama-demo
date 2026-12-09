@@ -2,8 +2,8 @@
 
 [Demo #3](https://github.com/black-belt-badger/ollama-demo/issues/3) owns a
 small integration CLI that verifies Ollama API and Ollama Client together
-against real Ollama installations. The current [scripted demo](../../user/README.md)
-runs offline.
+against real Ollama installations. See the [CLI instructions](../../user/README.md)
+and [coverage](../coverage.md) for the implemented scenarios.
 
 - Let callers select local or cloud Ollama and one named workflow or all
   applicable workflows. List workflows, supported targets and prerequisites.

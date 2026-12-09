@@ -18,3 +18,9 @@ workflow scenarios. [Demo #8](https://github.com/black-belt-badger/ollama-demo/i
 tracks adopting the sibling contributor harness, while
 [Demo #9](https://github.com/black-belt-badger/ollama-demo/issues/9) tracks
 packaging and release verification.
+
+
+The #3 implementation replaced the scripted interface with an integration-only
+CLI. It uses the two public libraries for remote calls, retains the AAPL
+lookup as an in-process handler, and keeps offline fixtures separate from live
+verification. [Coverage](../docs/developer/coverage.md)

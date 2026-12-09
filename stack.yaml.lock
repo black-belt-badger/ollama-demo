@@ -5,16 +5,27 @@
 
 packages:
 - completed:
-    commit: c5a0a27bfa869b319b964b9f1438c203cb442d96
+    commit: 39f1d839a140da8840ed21b4a17bafb9a9de8e0a
     git: https://github.com/black-belt-badger/ollama-client.git
     name: ollama-client
     pantry-tree:
-      sha256: 4b4f563a398d6a974657b267bfb447a704069fa315d228baca1e839a99d6b702
-      size: 642
+      sha256: f410a21fec9fa1c16a5cd4ce0b80f6ca0900f20f1f53ab1e04eb1718c3ebfea1
+      size: 8592
     version: 0.1.0.0
   original:
-    commit: c5a0a27bfa869b319b964b9f1438c203cb442d96
+    commit: 39f1d839a140da8840ed21b4a17bafb9a9de8e0a
     git: https://github.com/black-belt-badger/ollama-client.git
+- completed:
+    commit: c1cb4a9c6287ba3976c48261fe85cd6bf2853857
+    git: https://github.com/black-belt-badger/ollama-api.git
+    name: ollama-api
+    pantry-tree:
+      sha256: 66c9a14439b1ee01ae89c1febde845bbaaffed7ee2cdf08adc3e2ebb02d61109
+      size: 11027
+    version: 0.1.2.0
+  original:
+    commit: c1cb4a9c6287ba3976c48261fe85cd6bf2853857
+    git: https://github.com/black-belt-badger/ollama-api.git
 snapshots:
 - completed:
     sha256: 41f9239dc333bda1509499cc8449dd196a10b2c78cb0a0ceed63a0eedb2bea2c
