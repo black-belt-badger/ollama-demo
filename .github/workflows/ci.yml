@@ -48,6 +48,8 @@ jobs:
         with:
           path: ~/.stack/snapshots
           key: stack-snapshots-v1-ubuntu-24.04-${{ runner.arch }}-ghc-${{ matrix.ghc }}-stack-3.11.1-${{ hashFiles('package.yaml', 'stack.yaml', 'stack.yaml.lock') }}
+          restore-keys: |
+            stack-snapshots-v1-ubuntu-24.04-${{ runner.arch }}-ghc-${{ matrix.ghc }}-stack-3.11.1-
       - name: Verify source distributions and executables
         env:
           EXPECTED_SHA: ${{ matrix.revision == 'head' && github.event.pull_request.head.sha || github.sha }}
