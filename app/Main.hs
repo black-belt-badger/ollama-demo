@@ -1,28 +1,153 @@
+{-# LANGUAGE OverloadedStrings #-}
+
 module Main (main) where
 
-import Brick
-import Demo.Exchange
-import qualified Graphics.Vty as V
-import Ollama.Client ()
+import Control.Exception (AsyncException(UserInterrupt), catch, throwIO, try)
+import Control.Monad (unless, when)
+import Control.Monad.Except (runExceptT)
+import Data.Char (isSpace)
+import Data.Maybe (catMaybes, isJust)
+import Data.Text (Text)
+import qualified Data.Text as Text
+import Data.Text.Encoding (encodeUtf8)
+import qualified Data.Text.IO as Text
+import Demo.Runner
+import Demo.Workflows (workflows)
+import qualified Ollama.Native.Client as Client
+import Options.Applicative
+import System.Environment (lookupEnv)
+import System.Exit (ExitCode(..), exitFailure, exitWith)
+import System.IO (BufferMode(LineBuffering), hSetBuffering, stderr, stdout)
+import Text.Read (readMaybe)
+
+data Command = List | Run Selection Connection Settings
+
+data Connection = Connection
+  { endpoint :: Maybe Text
+  , overallSeconds :: Int
+  , headersSeconds :: Int
+  , idleSeconds :: Int
+  }
 
 main :: IO ()
 main = do
-  _ <- defaultMain app Question
-  pure ()
+  hSetBuffering stdout LineBuffering
+  (execParser options >>= execute) `catch` interrupt
+  where
+    interrupt UserInterrupt = do
+      Text.hPutStrLn stderr "Interrupted by Ctrl-C"
+      exitWith (ExitFailure 130)
+    interrupt other = throwIO other
 
-app :: App Stage () ()
-app = App
-  { appDraw = \stage -> [padAll 1 $ vBox $ map str $
-      ["Ollama demo | Scripted ticker lookup", ""] ++ transcript stage ++
-      ["", "Enter: next step    r: restart    q: quit"]]
-  , appChooseCursor = neverShowCursor
-  , appHandleEvent = handle
-  , appStartEvent = pure ()
-  , appAttrMap = const (attrMap V.defAttr [])
-  }
+execute :: Command -> IO ()
+execute List = mapM_ (Text.putStrLn . describeWorkflow) workflows
+execute (Run selection connection settings) = do
+  when (target settings == Cloud && isJust (endpoint connection)) $
+    die "FAIL --endpoint applies to the local target; cloud uses https://ollama.com"
+  key <- case target settings of
+    Local -> pure Nothing
+    Cloud -> do
+      configuredKey <- lookupEnv "OLLAMA_API_KEY"
+      pure (configuredKey >>= \token -> if all isSpace token then Nothing else Just (encodeUtf8 (Text.pack token)))
+  config <- either (die . ("FAIL client configuration: " <>) . shown) pure $
+    makeConfig connection settings (Client.BearerSource (pure key))
+  let configured = settings { hasCloudKey = isJust key }
+  result <- try $ Client.withClient config $ \client ->
+    runSelection report workflows configured selection $ \workflow -> do
+      outcome <- runExceptT (workflowCheck workflow configured client)
+      pure (either Fail Pass outcome)
+  case result of
+    Left Client.ClientSetupFailed -> die "FAIL Client setup"
+    Right outcomes -> do
+      let counts = "Summary: " <> shown (length [() | Pass _ <- outcomes]) <> " passed, "
+            <> shown (length [() | Fail _ <- outcomes]) <> " failed, "
+            <> shown (length [() | Skip _ <- outcomes]) <> " skipped"
+      Text.putStrLn counts
+      unless (outcomeSucceeded outcomes) exitFailure
 
-handle :: BrickEvent () () -> EventM () Stage ()
-handle (VtyEvent (V.EvKey V.KEnter [])) = modify advance
-handle (VtyEvent (V.EvKey (V.KChar 'r') [])) = put Question
-handle (VtyEvent (V.EvKey (V.KChar 'q') [])) = halt
-handle _ = pure ()
+die :: Text -> IO a
+die problem = Text.hPutStrLn stderr problem >> exitFailure
+
+report :: Text -> Outcome -> IO ()
+report name result = Text.putStrLn (prefix <> " " <> name <> ": " <> reason)
+  where
+    (prefix, reason) = case result of
+      Pass details -> ("PASS", details)
+      Fail details -> ("FAIL", details)
+      Skip details -> ("SKIP", details)
+
+makeConfig :: Connection -> Settings -> Client.BearerSource -> Either Client.ConfigError Client.ClientConfig
+makeConfig connection settings bearer = do
+  origin <- Client.mkServerOrigin (maybe "http://127.0.0.1:11434" id (endpoint connection))
+  let policy = if ServerAccount `elem` permissions settings then Client.AllowServerAccount else Client.DenyServerAccount
+  server <- Client.setServer origin Nothing policy Client.localConfig
+  Client.setLimits (Client.defaultLimits
+    { Client.overallTimeoutMicros = overallSeconds connection * 1000000
+    , Client.headersTimeoutMicros = headersSeconds connection * 1000000
+    , Client.readIdleTimeoutMicros = idleSeconds connection * 1000000
+    }) (Client.setCloudBearer bearer server)
+
+options :: ParserInfo Command
+options = info (commands <**> helper) $
+  fullDesc <> progDesc "Verify the pinned Ollama API and Client against a real Ollama installation"
+  where
+    commands = hsubparser $
+      command "list" (info (pure List <**> helper) (progDesc "List workflows, targets and prerequisites"))
+      <> command "run" (info (runOptions <**> helper) (progDesc "Run a named workflow or all workflows"))
+
+runOptions :: Parser Command
+runOptions = Run <$> selected <*> connectionOptions <*> settingsOptions
+  where
+    selected = choose <$> strArgument (metavar "WORKFLOW" <> value "all" <> showDefault)
+    choose "all" = All
+    choose name = Named name
+
+connectionOptions :: Parser Connection
+connectionOptions = Connection
+  <$> optional (strOption (long "endpoint" <> metavar "ORIGIN" <> help "Local HTTP loopback or HTTPS origin"))
+  <*> seconds "timeout" 120 "Overall timeout per API call in seconds"
+  <*> seconds "headers-timeout" 60 "Response headers timeout in seconds"
+  <*> seconds "idle-timeout" 60 "Response read-idle timeout in seconds"
+  where
+    seconds name initial summary =
+      option (boundedNumber 1 (maxBound `div` 1000000))
+        (long name <> metavar "SECONDS" <> value initial <> showDefault <> help summary)
+
+settingsOptions :: Parser Settings
+settingsOptions = makeSettings
+  <$> option (eitherReader readTarget)
+    (long "target" <> metavar "local|cloud" <> value Local <> help "Ollama target (default: local)")
+  <*> flags
+  <*> modelOption "model" "General Chat/Generate model"
+  <*> modelOption "thinking-model" "Model that emits thinking"
+  <*> modelOption "tool-model" "Tool-capable model (defaults to --model)"
+  <*> modelOption "embed-model" "Embedding model"
+  <*> modelOption "decision-model" "System One model"
+  <*> modelOption "pull-model" "Registry model to install"
+  <*> modelOption "push-model" "Installed model to publish in a writable registry namespace"
+  <*> modelOption "runner" "Native runner or manifest selector"
+  <*> optional (strOption (long "disconnect-key" <> metavar "ENCODED-KEY" <> help "Disposable server session key segment"))
+  <*> strOption (long "search-query" <> metavar "QUERY" <> value "Ollama documentation" <> help "Web search input")
+  <*> strOption (long "fetch-url" <> metavar "URL" <> value "https://example.com/" <> help "Public URL to fetch")
+  <*> option (boundedNumber 2 20) (long "max-turns" <> metavar "N" <> value 4 <> showDefault
+    <> help "Chat request limit for each normal tool loop (2 to 20)")
+  where
+    readTarget "local" = Right Local
+    readTarget "cloud" = Right Cloud
+    readTarget _ = Left "expected local or cloud"
+    modelOption name summary = optional (strOption (long name <> metavar "NAME" <> help summary))
+    makeSettings selected allowed model think tools embed decision pull push runner key query url turns =
+      Settings selected allowed False model think (tools <|> model) embed decision pull push runner key query url turns
+    flags = catMaybes <$> sequenceA
+      [ optional (flag' Mutation (long "allow-mutations" <> help "Allow local pulls, scratch models and blob uploads"))
+      , optional (flag' Push (long "allow-push" <> help "Allow publishing the specified model to its registry"))
+      , optional (flag' CloudCost (long "allow-cloud-cost" <> help "Allow cloud inference and web requests"))
+      , optional (flag' ServerAccount (long "allow-server-account" <> help "Allow use of the local server's signed-in account"))
+      , optional (flag' AccountChange (long "allow-account-changes" <> help "Allow a named workflow to change that account's session"))
+      ]
+
+boundedNumber :: Int -> Int -> ReadM Int
+boundedNumber lower upper = eitherReader $ \rawNumber ->
+  case readMaybe rawNumber :: Maybe Integer of
+    Just parsed | parsed >= toInteger lower && parsed <= toInteger upper -> Right (fromInteger parsed)
+    _ -> Left ("expected a whole number between " <> show lower <> " and " <> show upper)

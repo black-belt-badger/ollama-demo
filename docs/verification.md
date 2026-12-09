@@ -17,18 +17,92 @@ Cabal drift. To reproduce a [CI job](../.github/workflows/ci.yml) with the
 matching compiler on `PATH`, run for example
 `bash ci/verify.sh --system-ghc --compiler ghc-9.10.3`.
 
-For changes affecting the UI, run `stack run ollama-demo` in a terminal.
-Check the question, tool call, result and final reply through successive
-Enter presses. Check that r returns to the question and q exits. Follow the
-[user instructions](user/README.md).
+From a terminal, exercise `--help`, `run --help` and `list`. Start an
+integration workflow that waits for a reply, then press Ctrl-C. It should
+exit with status 130 and print the interruption without reporting a pass.
+For `scratch-models`, check that the CLI waits for bounded cleanup before
+exiting and that the temporary tag is removed from the catalogue. When
+interrupting an in-flight mutation, hold Copy before commit, press Ctrl-C,
+then release the reply and confirm deletion before exit 130.
+When the cleanup Delete fails, check that the diagnostic names the tag
+and appears before the interruption message and exit 130. Exercise Ctrl-C
+both while Copy is in flight and while Delete is in flight.
+The Hspec suite uses loopback HTTP fixtures and requires no Ollama service,
+models or credentials.
 
-## Live checks
+## Live verification
 
-[Demo #3](https://github.com/black-belt-badger/ollama-demo/issues/3) defines
-the future live checks for local and cloud Ollama. Run those separately with
-their documented prerequisites and opt-ins. Report the versions, target,
-workflows and pass, fail or skip outcomes. The offline checks above use a
-scripted fixture and require no live credentials or service.
+Use the [local and cloud commands](user/README.md) and record the Ollama
+version, model tags, workflows, outcomes and unavailable prerequisites.
+The [coverage table](developer/coverage.md) identifies every prepared
+operation and both library revisions. Run local verification regularly
+and authenticated Cloud verification periodically. For the coordinated
+release, repeat this evidence against the intended release versions.
+
+### Demo #3–6 candidate results
+
+Local verification used Ollama 0.40.17 on a disposable model store with
+cloud proxying disabled. The run selected `qwen3:0.6b` for generation,
+thinking and tools, `all-minilm:latest` for embeddings, `tev1:latest` for
+decision, and `ggml` for native inference and runner embeddings. It enabled
+local mutations and selected `smollm2:135m` for pull.
+
+| Check | Observed outcome |
+| --- | --- |
+| Offline build and Hspec | `ci/verify.sh` passed on GHC 9.10.2 and 9.10.3 with Stack 3.11.1. Each compiler ran 32 examples, checked the locked plan and found no generated Cabal drift. |
+| Local `run all` with local mutations enabled | 20 passed, 0 failed, 8 skipped. Both pull modes completed. Scratch tags were deleted. A separate replay observed the blob already present after successful digest-verified upload. |
+| [#4](https://github.com/black-belt-badger/ollama-demo/issues/4) `tool-loop` | Returned AAPL CIK `0000320193` after passing the fixture tool result back. Separate calls exercised handler failure and the turn limit. |
+| [#5](https://github.com/black-belt-badger/ollama-demo/issues/5) `residency` | A cold run observed absence, residency, then absence after unload. Ollama reported 930,401,484 bytes of resident size and VRAM use and a 4,096-token context. Memory placement varied across runs. |
+| [#6](https://github.com/black-belt-badger/ollama-demo/issues/6) `streaming`, `thinking`, `stream-tools` | Chat and Generate completed. A separate Chat callback stopped a stream after text arrived. A completed stream had thinking and answer text. The tool stream returned the ticker lookup with its ID and AAPL argument. |
+| Local source and runner selection | A mixed manifest had a local catalogue entry and a remote-backed runner. Selecting the remote runner stopped at `/api/show` with zero Chat or Generate requests. Replacing a local tag with a remote-backed tag after inventory lookup yielded HTTP 404 from Ollama for the source-qualified Chat and Generate requests. |
+| Explicit local source | With distinct `selector-check:local` and `selector-check:latest` tags, `show` and `chat` with `--model selector-check:local` successfully used the `latest` model. Both passed with only `latest` installed and failed before model dispatch with only the literal `local` tag installed. The push fixture still used the literal `local` tag in both modes. |
+| Qualified local identity | With a BERT model installed at a qualified `ggml:<digest>` tag and the digest pointing to a Qwen model, both Show requests sent the qualified tag and returned BERT capabilities. Chat sent the qualified tag with `:local` and received HTTP 400 because BERT lacks Chat support. |
+| Cloud suffix in a local name | With only `fixture-cloud:latest` installed, Ollama 0.40.17 and Demo Show accepted `fixture-cloud`, `fixture-cloud:local`, `fixture-cloud:latest` and `fixture-cloud:latest:local`. The offline fixture rejected a `:1b-cloud` tag before dispatch. |
+| Pull and scratch failure fixtures | Both pull modes sent `fixture:1b:cloud` and matched `fixture:1b-cloud` in the resulting catalogue. An unavailable `TMPDIR` produced a scratch failure, a later recommendations pass and the summary with exit status 1. |
+| Push registry identity | Ollama listed and described `library/team/fixture:latest` and `team/fixture:latest` as separate tags. The loopback push fixture used those rows in both orders. Both push modes sent the requested registry identity. With only the other tag installed, the CLI exited 1 and sent zero push requests. |
+| Anonymous Cloud `catalogue` | Passed all three projections. An earlier all-workflows run without a key reported the missing key for usage and balance, skipped opted-out and incompatible workflows, and exited 1. |
+| Terminal smoke | Help, listing, failure and opt-in statuses matched the CLI contract. Ctrl-C returned 130 before Chat headers, while a stream awaited its terminal record, and after deleting an interrupted scratch copy. |
+| Ctrl-C during scratch cleanup | With the post-copy catalogue read complete and the cleanup read held, the CLI waited after Ctrl-C. Once the fixture released the read, it deleted the copy, confirmed its absence and exited 130. The uninterrupted control deleted all three scratch tags. A fixture that withheld the cleanup reply through the two-second timeout exited 130 with its tag still present. |
+| Ctrl-C during an in-flight scratch copy | A loopback proxy held an accepted Copy request for 300 ms after Ctrl-C before forwarding it to Ollama. The CLI stayed running. Once Copy returned 200, the CLI observed the new tag, deleted it, confirmed its absence and exited 130. In a separate fixture with no Copy reply or commit, the CLI checked the catalogue after the two-second deadline and exited 130. |
+| Scratch cleanup failure on Ctrl-C | Loopback terminal replays returned HTTP 500 for Delete. One interrupted Copy before it committed. The other interrupted Delete after the CLI confirmed Copy. Both printed the affected tag and cleanup failure before exiting 130. The fixture still listed the tag in each case. |
+
+After the public registry alias repair, both GHC versions passed all 35
+offline examples. On Ollama 0.40.17, Show and both Pull modes passed with
+`ollama.com/library/smollm2:135m` and
+`registry.ollama.ai/library/smollm2:135m`, each with and without `https://`.
+The first pull installed `smollm2:135m` in a disposable store where the tag
+was absent. The loopback checks verified the supplied selector in both
+request bodies for Pull and Push. Local `run all` with HTTPS `ollama.com`
+selectors for generation and Pull produced 20 passes, 0 failures and 8 skips.
+The final catalogue had no scratch tags. Ctrl-C while Chat awaited headers
+with an HTTPS `ollama.com` selector exited 130.
+
+A separate local store had BERT catalogue tags whose model name matched a
+Qwen manifest digest. Show and Chat with the fully qualified `:latest` tag
+exited 1 after the catalogue read with zero model requests. With the
+`:control` tag, Show returned BERT's embedding capability and Chat reached
+Ollama and returned HTTP 400. The same catalogue-only rejection was observed
+with an HTTPS `ollama.com` selector for the `:latest` tag. The Hspec fixture
+also checks that Generate stops before dispatch for ambiguous names.
+
+After adding a catalogue check for each transfer mode, `ci/verify.sh` passed
+all 37 examples on both GHC versions. Loopback fixtures made each Pull mode
+report success with the requested tag absent and confirmed that the workflow
+failed even when the other mode installed it. The Push fixture removed the
+requested identity after the single response and observed zero streaming
+Push requests. On Ollama 0.40.17, both Pull modes succeeded with both public
+registry spellings, with and without `https://`, and each success was
+followed by a catalogue read. Local `run all` reported 20 passes, 0 failures
+and 8 skips, and its final catalogue contained no scratch tags. An empty
+store confirmed creation and reuse of the digest-verified blob.
+
+The local run skipped push because a writable registry namespace and
+publication opt-in were unavailable. Account reads, web proxies, sign-out
+and disconnect were skipped because the disposable server had no signed-in
+session or account opt-ins. Direct authenticated Cloud workflows could not
+be verified because `OLLAMA_API_KEY` was unavailable. The coordinated release
+still requires the intended release versions and its separate publication
+approvals. [API #25](https://github.com/black-belt-badger/ollama-api/issues/25)
 
 ## Harness comparison
 
@@ -38,8 +112,8 @@ share the instruction forwarders, `.agents` conventions, Git patch check
 and native provider layout. Their state, package reviewers, verifier
 instructions and examples are package-specific.
 
-- Demo's reviewer scopes cover Brick, exchange stages, Hspec, and the
-  executable's dependencies. They use the root Stack lock and Demo CI matrix.
+- Demo's reviewer scopes cover CLI behavior, workflow assertions, Hspec,
+  and the executable's dependencies. They use the root Stack lock and Demo CI matrix.
 - Demo's explicit full patch check calls the existing offline verifier.
   Session hooks stay lightweight. Codex, Claude and Gemini include opt-in
   patch hook examples. Copilot retains the revision context hook and has
@@ -65,5 +139,5 @@ GHC 9.10.3 and Hpack 0.39.6.
 | `actionlint .github/workflows/copilot-setup-steps.yml` and `stack --system-ghc --no-install-ghc --lock-file error-on-write build --test --only-dependencies` | The new workflow passed static lint and its dependency setup command passed locally. |
 | `stack run ollama-demo` in a tmux terminal | Enter walked the transcript to the final reply and stayed there on another Enter. r returned to the question. q exited with status zero. |
 
-Hosted CI including GHC 9.10.2, hosted Copilot setup and interactive
-provider loading are pending. Live Ollama verification belongs to #3.
+At the #8 handoff, hosted CI including GHC 9.10.2, hosted Copilot setup and
+interactive provider loading were pending.

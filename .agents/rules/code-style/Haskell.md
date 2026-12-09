@@ -10,4 +10,4 @@
 - Add deterministic regression and negative cases. Use property tests for meaningful laws.
 - Introduce dependencies and abstractions only for a concrete research or engineering need.
 - Edit `package.yaml` and regenerate the Cabal file with Hpack.
-- Preserve formatting and avoid unrelated refactoring. Keep Brick event handling separate from the testable exchange logic.
+- Preserve formatting and avoid unrelated refactoring. Keep terminal handling separate from testable workflow logic.
