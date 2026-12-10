@@ -61,6 +61,33 @@ spec = describe "inference workflows" $ do
       requestBody request `shouldSatisfy` BS.isInfixOf
         (if streamingMode then "\"stream\":true" else "\"stream\":false"))
       (zip inference [False, True, False, True])
+  forM_ ["stop", "length"] $ \reason -> do
+    let final fields = "{" <> fields <> ",\"done\":true,\"done_reason\":\"" <> reason <> "\"}\n"
+        chatText = "\"message\":{\"role\":\"assistant\",\"content\":\"hello\"}"
+        generateText = "\"response\":\"hello\""
+        progress fields = "{" <> fields <> ",\"done\":false}\n"
+        chatStream = progress chatText <> final "\"message\":{\"role\":\"assistant\"}"
+        generateStream = progress generateText <> final "\"response\":\"\""
+        chatRoute = "POST /api/chat"
+        generateRoute = "POST /api/generate"
+        cases =
+          [ ("chat", chat, [final chatText], [(chatRoute, "single")])
+          , ("generate", generate, [final generateText], [(generateRoute, "single")])
+          , ("streaming", streaming, [chatStream, generateStream, chatStream],
+              [(chatRoute, "streaming"), (generateRoute, "streaming")])
+          , ("native-inference", nativeInference,
+              [final chatText, chatStream, final generateText, generateStream],
+              [(chatRoute, "native single"), (chatRoute, "native streaming"),
+               (generateRoute, "native single"), (generateRoute, "native streaming")])
+          ]
+    forM_ cases $ \(name, workflow, replies, modes) ->
+      it ("checks terminal done_reason=" <> show reason <> " in " <> name) $ do
+        (result, _) <- withReplies (catalogue : replies) (runExceptT . workflow localSettings)
+        if reason == "stop"
+          then result `shouldSatisfy` either (const False) (const True)
+          else result `shouldBe` Left (Text.intercalate " | "
+            [route <> " (" <> mode <> "): output truncated at token limit (done_reason=length)"
+            | (route, mode) <- modes])
   it "blocks cloud proxying when a tag is replaced after catalogue lookup" $ do
     mapM_ (\(workflow, route) -> do
       replaced <- newIORef False

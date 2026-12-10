@@ -61,7 +61,7 @@ loop independently: completed Chat, completed Generate, separate Chat stop probe
   else Request or stream failed
     Client --> Workflow : Left ClientError
   end
-  Workflow -> Workflow : Display captured output\nand check for completion or\nstop with nonblank text
+  Workflow -> Workflow : Display captured output\nRequire nonblank text and check outcome:\nCompleted checks terminal done_reason\n(length fails with route and mode).\nThe stop probe expects Stopped.
 end
 
 Workflow --> Main : Return combined check result

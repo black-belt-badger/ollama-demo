@@ -7,7 +7,7 @@ module Demo.Inference
   ) where
 
 import Autodocodec (HasCodec(..), object, requiredField', (.=))
-import Control.Monad (forM_, unless, void)
+import Control.Monad (forM_, unless)
 import Control.Monad.Except (throwError)
 import Control.Monad.IO.Class (liftIO)
 import qualified Data.ByteString.Lazy as ByteString
@@ -42,6 +42,7 @@ chat settings client = do
   options <- chatOptions Nothing []
   let request = chatInput model [userMessage shortPrompt] options
   reply <- single client "POST /api/chat" (prepareChat (destination settings) request)
+  requireUntruncated "POST /api/chat (single)" (chatMetrics reply)
   ensure "Chat returned empty text" (nonBlank (chatContent (finalMessage reply)))
   pure "decoded a complete Chat response with text"
 
@@ -51,6 +52,7 @@ generate settings client = do
   options <- generateOptions
   reply <- single client "POST /api/generate" $
     prepareGenerate (destination settings) (generateInput model shortPrompt "" options)
+  requireUntruncated "POST /api/generate (single)" (generateMetrics reply)
   ensure "Generate returned empty text" (nonBlank (generateContent (finalOutput reply)))
   pure "decoded a complete Generate response with text"
 
@@ -65,9 +67,11 @@ nativeInference settings client = do
   let controls = defaultInferenceControls { inferenceRunner = runner }
       chatRequest = chatInput model [userMessage shortPrompt] options
       generateRequest = generateInput model shortPrompt "" genOptions
-      assertChat result =
+      assertChat result = do
+        requireUntruncated "POST /api/chat (native single)" (chatMetrics result)
         ensure "native Chat returned empty text" (nonBlank (chatContent (finalMessage result)))
-      assertGenerate result =
+      assertGenerate result = do
+        requireUntruncated "POST /api/generate (native single)" (generateMetrics result)
         ensure "native Generate returned empty text" (nonBlank (generateContent (finalOutput result)))
   independently
     [ single client "native Chat" (prepareNativeChat controls Nothing chatRequest)
@@ -77,7 +81,9 @@ nativeInference settings client = do
           foldChat client (prepareNativeChatStream controls Nothing chatRequest)
             inferenceReplyValue (finalMessage . inferenceReplyValue) (const False)
             (\seen part -> seen || nonBlank (chatContent part)) False
-        void (completed "native Chat stream" result)
+        let label = "POST /api/chat (native streaming)"
+        final <- completed label result
+        requireUntruncated label (chatMetrics (inferenceReplyValue final))
         ensure "native Chat stream returned empty text" hasText
     , do
         reply <- single client "native Generate" $
@@ -85,8 +91,9 @@ nativeInference settings client = do
         assertGenerate (nativeGenerateCompletion (inferenceReplyValue reply))
         message "Native Generate context token count" $
           maybe "unreported" (shown . length) (generateContext (inferenceReplyValue reply))
-    , collectGenerate client (prepareNativeGenerateStream controls Nothing Nothing generateRequest)
-        (inferenceReplyValue) (finalOutput . nativeGenerateCompletion . inferenceReplyValue)
+    , collectGenerate client "POST /api/generate (native streaming)"
+        (prepareNativeGenerateStream controls Nothing Nothing generateRequest)
+        inferenceReplyValue (nativeGenerateCompletion . inferenceReplyValue)
     ]
   pure "native Chat and Generate completed in single and streamed modes"
 
@@ -166,10 +173,10 @@ streaming settings client = do
         (deltas, result) <- liftIO $
           collectChat client (request shortPrompt) id finalMessage (const False)
         display deltas
-        void (completed "Chat stream" result)
+        checkChatCompletion "POST /api/chat (streaming)" result
         ensure "completed Chat stream returned empty text" (nonBlank (deltaText deltas))
-    , collectGenerate client (prepareGenerateStream dest (generateInput model shortPrompt "" genOptions))
-        id finalOutput
+    , collectGenerate client "POST /api/generate (streaming)"
+        (prepareGenerateStream dest (generateInput model shortPrompt "" genOptions)) id id
     , do
         (deltas, result) <- liftIO $ collectChat client
           (request "List the numbers 1 through 30, one number per line.") id finalMessage
@@ -191,7 +198,7 @@ thinking settings client = do
         [userMessage "What is 1 plus 1? Think briefly, then give the answer."] options)
   (deltas, result) <- liftIO (collectChat client request id finalMessage (const False))
   display deltas
-  void (completed "thinking stream" result)
+  checkChatCompletion "POST /api/chat (thinking stream)" result
   ensure "missing thinking deltas" (nonBlank (deltaThinking deltas))
   ensure "missing answer text (try a model that finishes within the token budget)" (nonBlank (deltaText deltas))
   pure "completed Chat with separate thinking and answer text"
@@ -205,7 +212,7 @@ streamTools settings client = do
       request = prepareChatStream (destination settings) (chatInput model [userMessage prompt] options)
   (deltas, result) <- liftIO (collectChat client request id finalMessage (const False))
   display deltas
-  void (completed "tool stream" result)
+  checkChatCompletion "POST /api/chat (tool stream)" result
   ensure "completed stream contains no ticker tool call" $
     any ((== Right "0000320193") . lookupCik) (deltaCalls deltas)
   pure "completed Chat with a decoded ticker tool call"
@@ -215,8 +222,11 @@ toolkit settings client = do
   model <- inferenceModelFor settings client "--tool-model or --model" (toolModel settings)
   tool <- tickerTool
   options <- chatOptions (Just (ThinkEnabled False)) [tool]
-  let ask history = finalMessage <$> single client "tool loop Chat"
-        (prepareChat ConfiguredServer (chatInput model history options))
+  let ask history = do
+        let label = "POST /api/chat (tool loop single)"
+        reply <- single client label (prepareChat ConfiguredServer (chatInput model history options))
+        requireUntruncated label (chatMetrics reply)
+        pure (finalMessage reply)
   independently
     [ do
         result <- liftIO (runToolLoop (turnLimit settings) ask lookupCik)
@@ -263,14 +273,24 @@ display deltas = do
     describeCall call = toolCallName call <> maybe "" (" id=" <>) (toolCallId call)
       <> " " <> either (const "<invalid UTF-8>") id (decodeUtf8' (ByteString.toStrict (argumentBytes call)))
 
-collectGenerate :: Client.Client -> PreparedStream part final -> (part -> GeneratePart)
-  -> (final -> GeneratePart) -> Check ()
-collectGenerate client request progress terminal = do
+requireUntruncated :: Text -> Metrics -> Check ()
+requireUntruncated label metrics =
+  ensure (label <> ": output truncated at token limit (done_reason=length)")
+    (doneReason metrics /= Just "length")
+
+checkChatCompletion :: Text -> Either Client.ClientError (Client.StreamResult ChatFinal) -> Check ()
+checkChatCompletion label result =
+  completed label result >>= requireUntruncated label . chatMetrics
+
+collectGenerate :: Client.Client -> Text -> PreparedStream part final -> (part -> GeneratePart)
+  -> (final -> GenerateFinal) -> Check ()
+collectGenerate client label request progress terminal = do
   fragments <- liftIO (newIORef [])
   let remember part = modifyIORef' fragments (generateContent part :)
   result <- liftIO $ Client.runStreamWithTerminal client request
-    (\part -> remember (progress part) >> pure Client.Continue) (remember . terminal)
+    (\part -> remember (progress part) >> pure Client.Continue) (\final -> remember (finalOutput (terminal final)) >> pure final)
   text <- liftIO (Text.concat . reverse <$> readIORef fragments)
   message "Generate text" text
-  void (completed "Generate stream" result)
+  final <- completed label result
+  requireUntruncated label (generateMetrics (terminal final))
   ensure "completed Generate stream returned empty text" (nonBlank text)
