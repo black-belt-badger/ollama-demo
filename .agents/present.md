@@ -20,14 +20,10 @@ distributions and the staged executable. The verifier can also consume
 the exact Cabal candidate and enforce a clean Git revision. Use the
 [verification guide](../docs/verification.md) for commands and terminal evidence.
 
-## Open work
+## Release and live verification
 
-- [Demo #3](https://github.com/black-belt-badger/ollama-demo/issues/3)
-  owns integration coverage and local/cloud verification. See the
-  [verification record](../docs/verification.md#live-verification)
-  for tested workflows and remaining live checks.
-- [Demo #9](https://github.com/black-belt-badger/ollama-demo/issues/9) owns
-  local package readiness and release checks. Repeat archive verification
-  against indexed release dependencies when available. The coordinated release
-  is tracked in [API #25](https://github.com/black-belt-badger/ollama-api/issues/25)
-  and [Client #41](https://github.com/black-belt-badger/ollama-client/issues/41).
+[PR #43](https://github.com/black-belt-badger/ollama-demo/pull/43) delivered the workflow and verifier fixes for issues #21–#41.
+The [verification record](../docs/verification.md#live-verification) distinguishes
+observed local and Cloud behavior from checks that still need a live run.
+[Demo #12](https://github.com/black-belt-badger/ollama-demo/issues/12) tracks
+the Hackage upload as part of the [coordinated release](https://github.com/black-belt-badger/ollama-api/issues/25).

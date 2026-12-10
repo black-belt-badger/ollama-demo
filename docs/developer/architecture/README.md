@@ -26,14 +26,15 @@ contracts and pairs each prepared request with its response decoder.
 
 See the pinned [Ollama Client architecture](https://github.com/black-belt-badger/ollama-client/blob/a42f442e8ab5d15edf90c28dab2a04b889da3c19/docs/developer/architecture/README.md)
 and [Ollama API architecture](https://github.com/black-belt-badger/ollama-api/blob/4733e4d47d3b259fe4c00942835c35a8dae3b724/docs/developer/architecture/README.md)
-for library internals. The [coverage table](../coverage.md) maps the other
-workflows to prepared operations.
+for library internals. The [coverage table](../coverage.md) maps registered
+workflows to their targets and prepared operations. Model discovery and scratch
+cleanup belong to Demo.Models. Demo.Services checks embeddings, decisions,
+web and account replies. Demo.Exchange handles the bounded tool conversation.
+The [release verifier](../../verification.md#source-distribution-verification)
+checks the committed source, archive contents and installed CLI.
 
 The ticker handler reads `ticker` from a decoded view of the validated
-argument bytes. A focused API accessor such as `decodeCheckedObject` could
-replace `decode (argumentBytes call)` with `decodeCheckedObject (toolCallArguments call)`.
-Demo uses the pinned `objectEncoding` to share byte extraction with tool
-display. The assistant message replays the original `CheckedObject`, which
+argument bytes. Demo shares byte extraction with tool display. The assistant message replays the original `CheckedObject`, which
 preserves the argument's spacing and key order.
 
 ## Streaming workflow
