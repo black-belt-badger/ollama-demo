@@ -6,17 +6,27 @@ title Ollama Demo - Executable components
 Container_Boundary(demo, "ollama-demo executable") {
   Component(cli, "Command line", "ollama-demo / Main", "Parses commands, configures the Client and prints outcomes and totals.")
   Component(selection, "Workflow selection", "ollama-demo / Demo.Workflows and Demo.Runner", "Registers workflows and checks target, permissions and Cloud credentials.")
-  Component(inference, "Streaming assertions", "ollama-demo / Demo.Inference", "Builds inputs, collects deltas and checks completion and callback stop.")
+  Component(inference, "Inference checks", "ollama-demo / Demo.Inference", "Chat, Generate, native inference, structured replies, streaming, thinking and tool calls.")
+  Component(models, "Model management", "Demo.Models", "Readiness, catalogue, show, running models, residency, pull, scratch lifecycle, blobs and push.")
+  Component(services, "Service checks", "Demo.Services", "Embeddings, runner selection, decisions, usage, balance, web, recommendations, identity and session changes.")
+  Component(exchange, "Tool loop", "Demo.Exchange", "Checks tool arguments, returns the ticker result and bounds follow-up turns.")
   Component(client, "Client execution", "ollama-client / Ollama.Native.Client", "Routes HTTP, frames NDJSON, invokes callbacks and returns stream results.")
   Component(api, "API contracts", "ollama-api / Ollama.Native.Operations and Ollama.Native.Contracts", "Defines typed inputs and replies and prepares requests with their decoders.")
 }
 
 Rel_D(cli, selection, "Selects eligible workflows (runSelection)")
 Rel_D(cli, client, "Opens Client\n(withClient)")
-Rel_D(selection, inference, "Dispatches the streaming workflow")
-Rel_D(inference, client, "Executes prepared streams (runStreamWithTerminal)")
+Rel_D(selection, inference, "Dispatches inference workflows")
+Rel_D(inference, client, "Executes single and streaming requests")
 Rel_D(inference, api, "Prepares Chat and Generate streams")
 Rel_D(client, api, "Uses request bytes and reply decoders")
 
+Rel(selection, models, "Dispatches eligible model checks")
+Rel(selection, services, "Dispatches eligible service checks")
+Rel(inference, exchange, "Runs ticker exchange")
+Rel(models, client, "Runs discovery and lifecycle operations")
+Rel(services, client, "Runs embedding, account and web operations")
+System_Ext(verify, "Release verification", "Builds and tests the committed snapshot and source archive, checks docs and stages the executable.")
+Rel(verify, cli, "Checks installed CLI behavior")
 SHOW_LEGEND()
 @enduml
