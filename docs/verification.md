@@ -34,12 +34,19 @@ with the [source inventory](../ci/sdist-files.txt) and checkout files.
 It builds and tests the checkout and the extracted Cabal tree using the
 bundled Stack plan. It also runs Cabal checks and verifies relative links
 and heading fragments in the extracted Cabal tree. Pandoc renders the
-Markdown and TagSoup reads the generated HTML.
+Markdown and TagSoup reads the generated HTML. The verifier builds one
+link checker against the extracted package's locked Stack plan and runs
+it on both the fixtures and the shipped documentation.
 The verifier uses an empty Stack configuration file in place of the user
 and system files and reuses the configured Stack root and dependency cache.
 It runs Hspec in the checkout and extracted tree with `HSPEC_*` environment
 variables and `.hspec` files ignored. The staged executable runs `--help`
 with the threaded runtime enabled and `list` with an empty environment.
+
+Hosted CI runs the full verifier on the exact PR head and proposed merge
+with each compiler. The runner restores GHC installations by compiler,
+architecture and runner image version. Successful main jobs populate that
+cache. A miss installs the pinned compiler through the same setup action.
 
 The verifier prints the evidence directory and both archive hashes. Archives,
 inventory listings, smoke output and the executable under `cabal/bin`
