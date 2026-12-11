@@ -1,5 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 
+-- | The bounded AAPL ticker exchange and its in-process tool fixture.
 module Demo.Exchange
   ( LoopFailure(..), LoopResult(..), runToolLoop, tickerTool, lookupCik, argumentBytes
   ) where
@@ -17,19 +18,23 @@ import Demo.Runner (Check, input, need, shown)
 import Ollama.JSON (objectEncoding, optionalValue)
 import Ollama.Native.Contracts
 
+-- | Why the exchange stopped before reaching a final answer.
 data LoopFailure
-  = ChatFailed Text
-  | HandlerFailed Text Text
-  | TurnLimitReached
-  | TooManyToolCalls
-  | DuplicateCallId
+  = ChatFailed Text         -- ^ The diagnostic from the Chat action.
+  | HandlerFailed Text Text -- ^ The tool call ID and the handler diagnostic.
+  | TurnLimitReached       -- ^ No Chat turn remains for a final answer.
+  | TooManyToolCalls       -- ^ An assistant turn requested more than eight calls.
+  | DuplicateCallId        -- ^ A supplied ID was already used in this exchange.
   deriving (Eq, Show)
 
+-- | Final assistant reply and tool activity for a completed exchange.
 data LoopResult = LoopResult
-  { answer :: Text
-  , handledCalls :: Int
+  { answer :: Text      -- ^ Content of the assistant turn with no tool calls.
+  , handledCalls :: Int -- ^ Number of tool calls handled across the exchange.
   } deriving (Eq, Show)
 
+-- | Build the @lookup_cik@ tool definition with one required string argument,
+-- @ticker@.
 tickerTool :: Check ToolDefinition
 tickerTool = do
   name <- need "invalid ticker tool name" (nonEmptyText "lookup_cik")
@@ -37,6 +42,8 @@ tickerTool = do
     validateObject "{\"type\":\"object\",\"properties\":{\"ticker\":{\"type\":\"string\"}},\"required\":[\"ticker\"]}"
   pure (ToolDefinition name (Just "Look up the SEC CIK for the given stock ticker") parameters)
 
+-- | Resolve @AAPL@ case-insensitively to its zero-padded SEC CIK. Reject
+-- unknown tools and invalid or unsupported tickers.
 lookupCik :: ToolCall -> Either Text Text
 lookupCik call
   | toolCallName call /= "lookup_cik" = Left "unknown tool"
@@ -46,11 +53,14 @@ lookupCik call
         | otherwise -> Left "unknown ticker"
       _ -> Left "ticker must be a string"
 
+-- | Encode the decoded tool argument object as JSON.
 argumentBytes :: ToolCall -> ByteString.ByteString
 argumentBytes = Encoding.encodingToLazyByteString . objectEncoding . toolCallArguments
 
--- Calls within an assistant turn are handled sequentially in wire order.
--- A failed handler ends the loop before another Chat request is sent.
+-- | Start with the AAPL prompt and run at most the given number of Chat
+-- turns, passing the accumulated message history to the Chat action.
+-- Handle each turn's calls in wire order and assign IDs to calls without
+-- one. A handler failure ends the loop before the next Chat request.
 runToolLoop :: Int -> ([Message] -> Check ChatPart) -> (ToolCall -> Either Text Text)
   -> IO (Either LoopFailure LoopResult)
 runToolLoop limit ask handle = go 1 0 Set.empty [userMessage prompt]

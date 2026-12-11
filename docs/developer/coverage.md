@@ -1,11 +1,11 @@
 # Integration coverage
 
 The [Stack plan](../../stack.yaml) pins [API
-`4733e4d`](https://github.com/black-belt-badger/ollama-api/tree/4733e4d47d3b259fe4c00942835c35a8dae3b724)
+`c4152d3`](https://github.com/black-belt-badger/ollama-api/tree/c4152d3e2fa3d68dc9b66c50987590759cc5e041)
 and [Client
-`a42f442`](https://github.com/black-belt-badger/ollama-client/tree/a42f442e8ab5d15edf90c28dab2a04b889da3c19).
+`938c730`](https://github.com/black-belt-badger/ollama-client/tree/938c73081babc1251e134ffc96f0c8c1b1a334bd).
 This table follows the pinned Client's [46-builder, 57-destination-pair
-inventory](https://github.com/black-belt-badger/ollama-client/blob/a42f442e8ab5d15edf90c28dab2a04b889da3c19/test/InventoryCases.hs).
+inventory](https://github.com/black-belt-badger/ollama-client/blob/938c73081babc1251e134ffc96f0c8c1b1a334bd/test/InventoryCases.hs).
 Every entry executes through `Ollama.Native.Client`. See [user
 instructions](../user/README.md) for invocation and [verification](../verification.md)
 for recorded outcomes.
@@ -36,11 +36,11 @@ for recorded outcomes.
 
 ## Scope of verification
 
-- The documented embedding workflow uses local models. The direct Cloud
-  catalogue has no documented embedding model for this check, so Demo lists
-  embeddings as local and skips them in a Cloud all-workflows run. The API
-  and Client still support preparation and execution of the Cloud request
-  shape. [Ollama embeddings guide](https://docs.ollama.com/capabilities/embeddings) · [Cloud embedding catalogue](https://ollama.com/search?c=cloud&c=embedding)
+- Demo's embedding workflows use local models. The API and Client expose a
+  portable text request for direct Cloud, whose provider behavior remains
+  unverified. Local empty-batch, runner-selected and legacy embedding
+  checks are outside that Cloud scope.
+  [Release verification gap](../verification.md#cloud-embeddings)
 
 - Ollama documents structured output on configured servers. Direct Cloud
   currently lacks this capability. Cloud also lacks the configured server's
@@ -50,12 +50,12 @@ for recorded outcomes.
   templates, deprecated context replay, alternative decision question/media
   forms, show-all-manifests and non-default account scopes require additional
   model profiles, source media or account privileges. Their codec branches
-  belong to the pinned libraries' offline cases. [API compatibility guide](https://github.com/black-belt-badger/ollama-api/blob/4733e4d47d3b259fe4c00942835c35a8dae3b724/docs/developer/architecture/ollama-server-compatibility.md)
+  belong to the pinned libraries' offline cases. [API compatibility guide](https://github.com/black-belt-badger/ollama-api/blob/c4152d3e2fa3d68dc9b66c50987590759cc5e041/docs/developer/architecture/ollama-server-compatibility.md)
 - The Demo uploads fixed bytes. Staged file uploads, wrong digests, redirect,
   transport retry, timeouts, framing limits, and callback exceptions use
   controlled peers and sources in Client CI. Demo additionally exercises
   terminal-delta ordering, callback stop, premature EOF, typed decode failure
-  and raw tool history against loopback fixtures. [Client tests](https://github.com/black-belt-badger/ollama-client/tree/a42f442e8ab5d15edf90c28dab2a04b889da3c19/test)
+  and raw tool history against loopback fixtures. [Client tests](https://github.com/black-belt-badger/ollama-client/tree/938c73081babc1251e134ffc96f0c8c1b1a334bd/test)
 - Tool-calling models may omit IDs. The Demo preserves supplied IDs and
   supplies its own for absent IDs. Tool results carry both name and ID.
   The live stream displays decoded tool names, arguments and available IDs.

@@ -1,5 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 
+-- | The workflow catalogue used by the Ollama Demo CLI.
 module Demo.Workflows (workflows) where
 
 import Data.Text (Text)
@@ -9,6 +10,8 @@ import Demo.Runner
 import qualified Demo.Services as Services
 import qualified Ollama.Native.Client as Client
 
+-- | List all Demo workflows in CLI order with their supported targets,
+-- prerequisites and opt-ins.
 workflows :: [Workflow]
 workflows =
   [ local "readiness" "running Ollama server" Models.readiness

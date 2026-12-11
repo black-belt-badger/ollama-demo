@@ -11,3 +11,5 @@
 - Require explicit residency opt-in and an initially cold model. Check
   runner backing before native inference and embeddings, and advertise
   embeddings for local Ollama.
+- Pin the release API and Client revisions, document the six exposed Demo
+  modules, and record the direct Cloud embeddings verification gap.
