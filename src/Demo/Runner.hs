@@ -1,5 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 
+-- | Workflow selection, prerequisite checks and helpers for interpreting public
+-- Client operations.
 module Demo.Runner
   ( Target(..), Selection(..), Permission(..), Settings(..), Workflow(..)
   , Outcome(..), Check, runSelection, outcomeSucceeded, describeWorkflow
@@ -21,48 +23,72 @@ import qualified Ollama.Native.Client as Client
 import Ollama.Native.Contracts
 import Ollama.Native.Operations (PreparedSingle, prepareShowDiscovery, prepareTags, prepareTagsDiscovery)
 
-data Target = Local | Cloud
+-- | Which Ollama service receives the workflow's requests.
+data Target
+  = Local -- ^ The configured Ollama server.
+  | Cloud -- ^ The direct Ollama Cloud service.
   deriving (Eq, Show)
 
-data Selection = All | Named Text
+-- | How the caller selects workflows from the catalogue.
+data Selection
+  = All        -- ^ Consider every workflow in catalogue order.
+  | Named Text -- ^ Select a workflow by its exact name.
   deriving (Eq, Show)
 
-data Permission = Mutation | Residency | Push | CloudCost | ServerAccount | AccountChange
+-- | Explicit opt-ins checked before a workflow runs.
+data Permission
+  = Mutation      -- ^ Allow changes to the configured model store.
+  | Residency     -- ^ Allow loading and unloading a local model.
+  | Push          -- ^ Allow publication to a registry.
+  | CloudCost     -- ^ Allow requests that can consume quota or incur charges.
+  | ServerAccount -- ^ Allow use of the configured server's signed-in account.
+  | AccountChange -- ^ Allow changes to that server's account session.
   deriving (Eq, Show)
 
+-- | Settings shared by selection and individual workflow checks.
 data Settings = Settings
-  { target :: Target
-  , permissions :: [Permission]
-  , hasCloudKey :: Bool
-  , generationModel :: Maybe Text
-  , thinkingModel :: Maybe Text
-  , toolModel :: Maybe Text
-  , embeddingModel :: Maybe Text
-  , decisionModel :: Maybe Text
-  , pullModel :: Maybe Text
-  , pushModel :: Maybe Text
-  , runnerName :: Maybe Text
-  , disconnectKey :: Maybe Text
-  , searchQuery :: Text
-  , fetchUrl :: Text
-  , turnLimit :: Int
+  { target :: Target            -- ^ Service selected for this run.
+  , permissions :: [Permission] -- ^ Opt-ins granted by the caller.
+  , hasCloudKey :: Bool          -- ^ Whether a Cloud key is configured.
+  , generationModel :: Maybe Text -- ^ Model for general inference and local lifecycle checks.
+  , thinkingModel :: Maybe Text -- ^ Model for the thinking stream.
+  , toolModel :: Maybe Text     -- ^ Model for tool streaming and the bounded exchange.
+  , embeddingModel :: Maybe Text -- ^ Local model for embedding checks.
+  , decisionModel :: Maybe Text -- ^ Model for System One.
+  , pullModel :: Maybe Text     -- ^ Source selector for Pull.
+  , pushModel :: Maybe Text     -- ^ Registry selector for Push.
+  , runnerName :: Maybe Text    -- ^ Runner selector for native inference, embedding or Pull.
+  , disconnectKey :: Maybe Text -- ^ Account key identifier for the disconnect check.
+  , searchQuery :: Text         -- ^ Query submitted to web search.
+  , fetchUrl :: Text            -- ^ URL submitted to web fetch.
+  , turnLimit :: Int            -- ^ Maximum Chat turns in the tool exchange.
   }
 
+-- | An effectful check with a text diagnostic on failure.
 type Check = ExceptT Text IO
 
+-- | A named integration check and its selection requirements.
 data Workflow = Workflow
-  { workflowName :: Text
-  , supportedTargets :: [Target]
-  , prerequisites :: Text
-  , neededPermissions :: Target -> [Permission]
-  , cloudKeyRequired :: Bool
-  , namedOnly :: Bool
-  , workflowCheck :: Settings -> Client.Client -> Check Text
+  { workflowName :: Text        -- ^ Name accepted by the CLI.
+  , supportedTargets :: [Target] -- ^ Services on which this check can run.
+  , prerequisites :: Text      -- ^ Human-readable requirements for listing.
+  , neededPermissions :: Target -> [Permission] -- ^ Required opt-ins for each target.
+  , cloudKeyRequired :: Bool   -- ^ Whether selecting Cloud requires a configured key.
+  , namedOnly :: Bool          -- ^ Whether the check requires explicit selection.
+  , workflowCheck :: Settings -> Client.Client -> Check Text -- ^ Check action and success summary.
   }
 
-data Outcome = Pass Text | Fail Text | Skip Text
+-- | A reported workflow result.
+data Outcome
+  = Pass Text -- ^ The check passed with the given summary.
+  | Fail Text -- ^ Selection or execution failed with the given reason.
+  | Skip Text -- ^ The workflow did not run for the given reason.
   deriving (Eq, Show)
 
+-- | Execute eligible workflows in supplied order, or the first workflow
+-- with the requested name. Report each outcome as it is produced.
+-- Incompatible targets and missing permissions fail a named selection
+-- and skip an all-workflows selection.
 runSelection :: (Text -> Outcome -> IO ()) -> [Workflow] -> Settings -> Selection
   -> (Workflow -> IO Outcome) -> IO [Outcome]
 runSelection report workflows settings selection execute = case selection of
@@ -91,6 +117,7 @@ runSelection report workflows settings selection execute = case selection of
       All -> Skip
       Named _ -> Fail
 
+-- | Return true when at least one check passed and no check failed.
 outcomeSucceeded :: [Outcome] -> Bool
 outcomeSucceeded outcomes = any passed outcomes && not (any failed outcomes)
   where
@@ -99,6 +126,7 @@ outcomeSucceeded outcomes = any passed outcomes && not (any failed outcomes)
     failed (Fail _) = True
     failed _ = False
 
+-- | Render a workflow listing entry with targets, opt-ins and prerequisites.
 describeWorkflow :: Workflow -> Text
 describeWorkflow workflow =
   workflowName workflow <> " [" <> Text.intercalate "; " (map describe (supportedTargets workflow))
@@ -117,31 +145,40 @@ permissionFlag CloudCost = "--allow-cloud-cost"
 permissionFlag ServerAccount = "--allow-server-account"
 permissionFlag AccountChange = "--allow-account-changes"
 
+-- | Choose the configured server or the direct Ollama Cloud destination.
 destination :: Settings -> Destination
 destination settings = case target settings of
   Local -> ConfiguredServer
   Cloud -> OllamaCloud
 
+-- | Raise a check failure with the supplied message when a value is absent.
 need :: Text -> Maybe a -> Check a
 need reason = maybe (throwError reason) pure
 
+-- | Use the supplied diagnostic when input validation fails.
 input :: Text -> Either e a -> Check a
 input reason = either (const (throwError reason)) pure
 
+-- | Fail the check with the supplied diagnostic if the assertion is false.
 ensure :: Text -> Bool -> Check ()
 ensure reason condition = unless condition (throwError reason)
 
+-- | Execute a prepared single operation and label any Client error.
 single :: Client.Client -> Text -> PreparedSingle a -> Check a
 single client label request = do
   result <- liftIO (Client.runSingle client request)
   either (throwError . ((label <> ": ") <>) . shown) pure result
 
+-- | Return the terminal value of a completed stream, or fail with a labelled
+-- diagnostic.
 completed :: Text -> Either Client.ClientError (Client.StreamResult a) -> Check a
 completed label result = case result of
   Left problem -> throwError (label <> ": " <> shown problem)
   Right Client.Stopped -> throwError (label <> ": stopped before completion")
   Right (Client.Completed final) -> pure final
 
+-- | Run every check in order and combine their reported failures into one
+-- diagnostic.
 independently :: [Check ()] -> Check ()
 independently checks = do
   results <- liftIO (mapM runExceptT checks)
@@ -149,20 +186,26 @@ independently checks = do
     [] -> pure ()
     errors -> throwError (Text.intercalate " | " errors)
 
+-- | Render a value using its 'Show' instance as strict text.
 shown :: Show a => a -> Text
 shown = Text.pack . show
 
+-- | Test whether the text contains a non-whitespace character.
 nonBlank :: Text -> Bool
 nonBlank = not . Text.null . Text.strip
 
--- Quote dynamic content on its own line so control characters in output
--- from a provider cannot add a spurious PASS/FAIL line or escape sequence.
+-- | Print a labelled message on its own line. Quote dynamic content so
+-- control characters cannot add a result line or terminal escape sequence.
 message :: Text -> Text -> Check ()
 message label value = liftIO (Text.putStrLn (label <> ": " <> shown value))
 
+-- | Validate a configured model name, using the flag name in failure
+-- diagnostics.
 modelRequired :: Text -> Maybe Text -> Check Model
 modelRequired flag value = need ("missing or invalid " <> flag) (value >>= mkModel)
 
+-- | Compare parsed model names after normalizing default components and public
+-- registry aliases.
 sameModel :: Text -> Text -> Bool
 sameModel left right = case modelKey <$> modelIdentity left of
   Nothing -> False
@@ -225,9 +268,13 @@ mayResolveAsDigest identity =
     (host, namespace, model, tag) = modelKey identity
     hex = fromMaybe model (Text.stripPrefix "sha256-" model)
 
+-- | Read the portable installed-model catalogue from the configured server.
 installed :: Client.Client -> Check [AvailableModel]
 installed client = replyValue <$> single client "GET /api/tags" (prepareTags ConfiguredServer)
 
+-- | Resolve a model against the local discovery catalogue and return its
+-- qualified registry name. Accept an explicit @:local@ source selector and
+-- reject remote-backed or ambiguous catalogue identities.
 localModel :: Client.Client -> Model -> Check Model
 localModel client requested = do
   let base = stripLocalSource (Text.strip (modelText requested))
@@ -242,7 +289,8 @@ localModel client requested = do
         | not (Text.null prefix), Text.toLower (Text.strip suffix) == "local" -> Text.dropEnd 1 prefix
       _ -> name
 
--- Push parses its model as a registry name, where :local is a literal tag.
+-- | Validate an installed model for Push, which treats @:local@ as a
+-- literal registry tag.
 localRegistryModel :: Client.Client -> Model -> Check ()
 localRegistryModel client = void . localCatalogueModel client . modelText
 
@@ -270,12 +318,14 @@ localCatalogueModel client requested = do
     not (mayResolveAsDigest selected)
   pure selected
 
--- A tag can change after discovery. Bind Chat and Generate to Ollama's
--- local source on the wire, and keep the original tag for inventory checks.
+-- | Add Ollama's @:local@ source selector to the qualified model name
+-- for Chat and Generate. Use the original name for inventory checks.
 localInferenceModel :: Model -> Check Model
 localInferenceModel model =
   need "invalid local inference model" (mkModel (Text.strip (modelText model) <> ":local"))
 
+-- | Require a usable discovery description with no remote backing markers for
+-- the selected runner.
 localRunner :: Client.Client -> Model -> NonEmptyText -> Check ()
 localRunner client model runner = do
   let request = (defaultShowInput model False) { showSelection = SelectRunner (nonEmptyTextValue runner) }

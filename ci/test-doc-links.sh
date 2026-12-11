@@ -2,9 +2,18 @@
 set -euo pipefail
 IFS=$'\n\t'
 
-checker=$(realpath -- "$(dirname -- "${BASH_SOURCE[0]}")/check-doc-links.sh")
-fixture=$(mktemp -d)
+check_package=
+if [[ ${1-} == --with-package ]]; then
+  check_package=$PWD
+  shift
+fi
+
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
+mkdir -p -- "$root/.stack-work"
+fixture=$(mktemp -d -- "$root/.stack-work/doc-links.XXXXXXXX")
 trap 'rm -rf -- "$fixture"' EXIT
+checker="$fixture/check-doc-links"
+bash "$root/ci/check-doc-links.sh" --compile "$checker" "$@"
 
 cd -- "$fixture"
 mkdir ci
@@ -34,12 +43,11 @@ See <a href="other.md#a-real-heading">inline HTML</a>.
 <a href="missing.md">example</a>
 ```
 MD
-bash "$checker" "$@"
+"$checker"
 
 reject() {
   local expected=$1
-  shift
-  if bash "$checker" "$@" > result 2>&1 || ! grep -Fq -- "$expected" result; then
+  if "$checker" > result 2>&1 || ! grep -Fq -- "$expected" result; then
     cat result >&2
     printf 'Expected the checker to reject %s\n' "$expected" >&2
     exit 1
@@ -48,15 +56,20 @@ reject() {
 
 cp README.md original
 sed 's/  other.md#a-real-heading/  missing.md/' original > README.md
-reject 'missing package link target missing.md' "$@"
+reject 'missing package link target missing.md'
 sed 's/  other.md#a-real-heading/  other.md#missing/' original > README.md
-reject 'missing heading for other.md#missing' "$@"
+reject 'missing heading for other.md#missing'
 sed 's@other.md#a-real-heading">inline@missing.md">inline@' original > README.md
-reject 'missing package link target missing.md' "$@"
+reject 'missing package link target missing.md'
 sed 's@other.md#a-real-heading">block@missing.md">block@' original > README.md
-reject 'missing package link target missing.md' "$@"
+reject 'missing package link target missing.md'
 sed 's/HREF="#CaseSensitive"/HREF="missing.md"/' original > README.md
-reject 'missing package link target missing.md' "$@"
+reject 'missing package link target missing.md'
 sed 's/diagram\.svg/missing.svg/' original > README.md
-reject 'missing package link target missing.svg' "$@"
+reject 'missing package link target missing.svg'
 printf 'Documentation link fixtures passed.\n'
+
+if [[ -n $check_package ]]; then
+  cd -- "$check_package"
+  "$checker"
+fi

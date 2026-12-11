@@ -1,5 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 
+-- | Checks for embeddings, decision, account, web and recommendation routes.
 module Demo.Services (embeddings, embedWithRunner, decision, usage, balance, account, signout, disconnect, webSearch, webFetch, recommend) where
 
 import Control.Monad (void)
@@ -14,6 +15,8 @@ import qualified Ollama.Native.Client as Client
 import Ollama.Native.Contracts hiding (embeddingModel)
 import Ollama.Native.Operations
 
+-- | Check local text embeddings with a batch, an empty batch and the legacy
+-- single-input endpoint.
 embeddings :: Settings -> Client.Client -> Check Text
 embeddings settings client = do
   model <- modelFor settings client "--embed-model" (embeddingModel settings)
@@ -34,6 +37,7 @@ embeddings settings client = do
     ]
   pure "embedding replies have the expected vector counts and nonempty vectors for text"
 
+-- | Check a two-input embedding batch with an explicitly selected local runner.
 embedWithRunner :: Settings -> Client.Client -> Check Text
 embedWithRunner settings client = do
   model <- modelFor settings client "--embed-model" (embeddingModel settings)
@@ -45,6 +49,8 @@ embedWithRunner settings client = do
   void (single client "POST /api/embed (runner)" prepared)
   pure "runner-selected embedding returned two vectors"
 
+-- | Check a typed yes/no probability from System One. Also check the native
+-- reply on the local target.
 decision :: Settings -> Client.Client -> Check Text
 decision settings client = do
   model <- modelFor settings client "--decision-model" (decisionModel settings)
@@ -70,12 +76,16 @@ decision settings client = do
     Cloud -> portable
   pure "decoded the requested answer as a typed probability"
 
+-- | Decode the selected target's usage for the current account over the last
+-- seven days.
 usage :: Settings -> Client.Client -> Check Text
 usage settings client = do
   let query = UsageQuery Days7 Self False
   void (single client "GET /api/usage" (prepareUsage (destination settings) query))
   pure "decoded account usage for the requested range and scope"
 
+-- | Decode the selected target's account balance and report whether it includes
+-- available balance data.
 balance :: Settings -> Client.Client -> Check Text
 balance settings client = do
   Balance included purchased <- replyValue <$> single client "GET /api/balance" (prepareBalance (destination settings))
@@ -88,16 +98,21 @@ balance settings client = do
     hasIncludedBalance IncludedUnavailable = False
     hasPercentage (LegacyLimit remaining _) = isJust remaining
 
+-- | Decode the configured server's signed-in account details without displaying
+-- them.
 account :: Settings -> Client.Client -> Check Text
 account _ client = do
   void (single client "POST /api/me" prepareMe)
   pure "decoded signed-in account details"
 
+-- | Sign out the configured server's session and require acknowledgement.
 signout :: Settings -> Client.Client -> Check Text
 signout _ client = do
   single client "POST /api/signout" prepareSignout
   pure "server confirmed sign-out"
 
+-- | Disconnect the specified key from the configured server's session and
+-- require acknowledgement.
 disconnect :: Settings -> Client.Client -> Check Text
 disconnect settings client = do
   key <- need "missing --disconnect-key" (disconnectKey settings)
@@ -105,6 +120,8 @@ disconnect settings client = do
   single client "DELETE /api/user/keys/{key}" operation
   pure "server confirmed disconnect"
 
+-- | Check the selected target's web search using the configured query and
+-- require usable data in each returned hit.
 webSearch :: Settings -> Client.Client -> Check Text
 webSearch settings client = do
   request <- input "invalid --search-query" (mkSearchRequest (searchQuery settings) (Just 2))
@@ -117,6 +134,8 @@ webSearch settings client = do
   where
     usable (SearchResult title url content) = any nonBlank (catMaybes [title, url, content])
 
+-- | Check the selected target's web fetch using the configured URL and require
+-- nonblank content.
 webFetch :: Settings -> Client.Client -> Check Text
 webFetch settings client = do
   request <- input "invalid --fetch-url" (mkFetchRequest (fetchUrl settings))
@@ -127,6 +146,8 @@ webFetch settings client = do
   ensure "web fetch returned no content" (maybe False (not . Text.null . Text.strip) content)
   pure "decoded fetched content"
 
+-- | Decode model recommendations from the configured server's experimental
+-- endpoint.
 recommend :: Settings -> Client.Client -> Check Text
 recommend _ client = do
   result <- replyValue <$> single client "GET /api/experimental/model-recommendations" prepareModelRecommendations

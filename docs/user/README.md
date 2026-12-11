@@ -99,7 +99,10 @@ stack run ollama-demo -- run chat --target cloud \
 For a broader run, use `run all --target cloud --allow-cloud-cost` with
 `--model`, `--thinking-model`, `--tool-model` and `--decision-model` chosen
 for the hosted routes. Embedding workflows are local. A named Cloud
-embedding run fails as incompatible and a Cloud all-workflows run skips them.
+embedding run fails as incompatible and a Cloud all-workflows run skips
+these checks. Direct Cloud embeddings remain unverified.
+[Cloud embeddings verification](../verification.md#cloud-embeddings)
+
 Cloud account routes use the environment key. The public catalogue
 works anonymously. The Demo reports account route outcomes without
 printing credentials or account details. Use `--search-query` and

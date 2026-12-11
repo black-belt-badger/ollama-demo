@@ -202,8 +202,7 @@ run_tests
 (
   cd -- "$work/cabal/unpacked"/ollama-demo-*
   cabal check
-  bash ci/test-doc-links.sh "${stack_options[@]}"
-  bash ci/check-doc-links.sh "${stack_options[@]}"
+  bash ci/test-doc-links.sh --with-package "${stack_options[@]}"
   run_tests
   install_root=$(stack_project path --local-install-root)
   mkdir -- "$work/cabal/bin"

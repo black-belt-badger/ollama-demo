@@ -34,12 +34,19 @@ with the [source inventory](../ci/sdist-files.txt) and checkout files.
 It builds and tests the checkout and the extracted Cabal tree using the
 bundled Stack plan. It also runs Cabal checks and verifies relative links
 and heading fragments in the extracted Cabal tree. Pandoc renders the
-Markdown and TagSoup reads the generated HTML.
+Markdown and TagSoup reads the generated HTML. The verifier builds one
+link checker against the extracted package's locked Stack plan and runs
+it on both the fixtures and the shipped documentation.
 The verifier uses an empty Stack configuration file in place of the user
 and system files and reuses the configured Stack root and dependency cache.
 It runs Hspec in the checkout and extracted tree with `HSPEC_*` environment
 variables and `.hspec` files ignored. The staged executable runs `--help`
 with the threaded runtime enabled and `list` with an empty environment.
+
+Hosted CI runs the full verifier on the exact PR head and proposed merge
+with each compiler. The runner restores GHC installations by compiler,
+architecture and runner image version. Successful main jobs populate that
+cache. A miss installs the pinned compiler through the same setup action.
 
 The verifier prints the evidence directory and both archive hashes. Archives,
 inventory listings, smoke output and the executable under `cabal/bin`
@@ -67,11 +74,28 @@ in both verification modes. Omit `EXPECTED_SHA` to verify the working tree.
 The evidence records the checked-out revision in `revision.txt` and each
 archive digest in its `sha256.txt`.
 
+### Library documentation
+
+From the extracted Cabal source distribution, build the library's
+documentation with the locked plan.
+
+```bash
+stack --lock-file error-on-write haddock --no-haddock-deps ollama-demo:lib
+```
+
+Check the Haddock coverage report and the generated pages for all six
+exposed `Demo.*` modules.
+
 ### Release dependencies from the package index
 
 The [development plan](../stack.yaml) and [lock](../stack.yaml.lock) pin
-API [`4733e4d`](https://github.com/black-belt-badger/ollama-api/commit/4733e4d47d3b259fe4c00942835c35a8dae3b724)
-and Client [`a42f442`](https://github.com/black-belt-badger/ollama-client/commit/a42f442e8ab5d15edf90c28dab2a04b889da3c19).
+API [`c4152d3`](https://github.com/black-belt-badger/ollama-api/commit/c4152d3e2fa3d68dc9b66c50987590759cc5e041)
+and Client [`938c730`](https://github.com/black-belt-badger/ollama-client/commit/938c73081babc1251e134ffc96f0c8c1b1a334bd).
+Demo resolves both libraries directly. The selected Client revision includes
+the [Client #77](https://github.com/black-belt-badger/ollama-client/issues/77)
+API repin in its own Stack plans. Reverify Demo's lock if release
+coordination selects a later Client revision.
+
 After the intended releases appear on
 Hackage, unpack each generated archive into a fresh directory and run the
 following inside each package root. Use the exact intended release versions
@@ -121,6 +145,27 @@ The [coverage table](developer/coverage.md) identifies every prepared
 operation and both library revisions. Run local verification regularly
 and authenticated Cloud verification periodically. For the coordinated
 release, repeat this evidence against the intended release versions.
+
+### Cloud embeddings
+
+The coordinated release review of Demo `596a216` recorded an authenticated
+Cloud embedding probe returning HTTP 401 while authenticated Chat succeeded.
+The Cloud catalogue offered no embedding model, and the public catalogue
+filtered for both Cloud and Embedding still listed zero models during this
+release check. Direct Cloud embeddings remain unverified. Demo keeps
+`embeddings` and `embed-runner` local. No authenticated Cloud requests were
+made for this release check.
+[Demo #50](https://github.com/black-belt-badger/ollama-demo/issues/50) ·
+[Cloud embedding catalogue](https://ollama.com/search?c=cloud&c=embedding)
+
+A future verification run needs a provider-confirmed Cloud model tag with
+text embedding capability, an Ollama account and API key authorized for
+`POST /api/embed` with that model, and explicit approval to incur any Cloud
+usage. Use the direct Cloud portable text request and check for one
+nonempty vector per input. Local empty batches, runner selection and
+`/api/embeddings` are outside the scope of that probe.
+[Ollama Cloud](https://docs.ollama.com/cloud) ·
+[Embed API](https://docs.ollama.com/api/embed)
 
 ### Demo #3–6 candidate results
 

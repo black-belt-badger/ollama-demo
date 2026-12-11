@@ -21,11 +21,25 @@ jobs:
         revision: ${{ fromJSON(github.event_name == 'pull_request' && '["head","merge"]' || '["head"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      GHC_VERSION: ${{ matrix.ghc }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           ref: ${{ matrix.revision == 'head' && github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - name: Locate runner compiler cache
+        id: ghc-cache
+        shell: bash
+        run: |
+          printf 'path=%s/.ghcup/ghc/%s\n' "${GHCUP_INSTALL_BASE_PREFIX:-$HOME}" "$GHC_VERSION" >> "$GITHUB_OUTPUT"
+          printf 'image=%s-%s\n' "${ImageOS:?}" "${ImageVersion:?}" >> "$GITHUB_OUTPUT"
+      - name: Restore GHC installation
+        id: restore-ghc
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ steps.ghc-cache.outputs.path }}
+          key: ghcup-ghc-v1-${{ steps.ghc-cache.outputs.image }}-${{ runner.arch }}-${{ matrix.ghc }}
       - uses: haskell-actions/setup@0f8e8c99d88aeb3fbfd523f1ef2c6f762d10d64d
         with:
           ghc-version: ${{ matrix.ghc }}
@@ -33,6 +47,17 @@ jobs:
           stack-version: '3.11.1'
           enable-stack: true
           cabal-update: false
+      - name: Expose versioned GHC launcher
+        shell: bash
+        env:
+          GHC_INSTALL: ${{ steps.ghc-cache.outputs.path }}
+        run: |
+          # A warm GHCup install may lack the versioned launcher on PATH.
+          export PATH="$GHC_INSTALL/bin:$PATH"
+          test "$(command -v "ghc-$GHC_VERSION")" = "$GHC_INSTALL/bin/ghc-$GHC_VERSION"
+          test "$(ghc --numeric-version)" = "$GHC_VERSION"
+          test "$("ghc-$GHC_VERSION" --numeric-version)" = "$GHC_VERSION"
+          printf '%s\n' "$GHC_INSTALL/bin" >> "$GITHUB_PATH"
       - name: Install pinned Hpack
         run: |
           mkdir -p "$HOME/.local/bin"
@@ -57,6 +82,11 @@ jobs:
       - name: Verify source distributions and executables
         env:
           EXPECTED_SHA: ${{ matrix.revision == 'head' && github.event.pull_request.head.sha || github.sha }}
-          GHC_VERSION: ${{ matrix.ghc }}
         run: |
           bash ci/verify.sh --system-ghc --no-install-ghc --compiler "ghc-$GHC_VERSION"
+      - name: Save GHC installation from main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.restore-ghc.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ steps.ghc-cache.outputs.path }}
+          key: ${{ steps.restore-ghc.outputs.cache-primary-key }}

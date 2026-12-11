@@ -1,6 +1,7 @@
 {-# LANGUAGE BangPatterns #-}
 {-# LANGUAGE OverloadedStrings #-}
 
+-- | Chat, Generate and tool-calling checks built on the public Ollama Client.
 module Demo.Inference
   ( chat, generate, nativeInference, structured, streaming, thinking, streamTools, toolkit
   , modelFor, ChatDeltas(..), collectChat
@@ -22,6 +23,8 @@ import qualified Ollama.Native.Client as Client
 import Ollama.Native.Contracts
 import Ollama.Native.Operations
 
+-- | Validate the configured model using the flag name for diagnostics. On the
+-- local target, also resolve it through the local catalogue.
 modelFor :: Settings -> Client.Client -> Text -> Maybe Text -> Check Model
 modelFor settings client flag configured = do
   model <- modelRequired flag configured
@@ -36,6 +39,8 @@ inferenceModelFor settings client flag configured = do
     Local -> localInferenceModel model
     Cloud -> pure model
 
+-- | Check that a single Chat reply contains nonblank text and reports no
+-- token-limit truncation.
 chat :: Settings -> Client.Client -> Check Text
 chat settings client = do
   model <- inferenceModelFor settings client "--model" (generationModel settings)
@@ -46,6 +51,8 @@ chat settings client = do
   ensure "Chat returned empty text" (nonBlank (chatContent (finalMessage reply)))
   pure "decoded a complete Chat response with text"
 
+-- | Check that a single Generate reply contains nonblank text and reports no
+-- token-limit truncation.
 generate :: Settings -> Client.Client -> Check Text
 generate settings client = do
   model <- inferenceModelFor settings client "--model" (generationModel settings)
@@ -56,6 +63,8 @@ generate settings client = do
   ensure "Generate returned empty text" (nonBlank (generateContent (finalOutput reply)))
   pure "decoded a complete Generate response with text"
 
+-- | Check native Chat and Generate in single and streamed modes for a local
+-- model. Validate the selected runner if one is supplied.
 nativeInference :: Settings -> Client.Client -> Check Text
 nativeInference settings client = do
   catalogueModel <- modelRequired "--model" (generationModel settings) >>= localModel client
@@ -103,6 +112,8 @@ instance HasCodec Observation where
   codec = object "Observation" $
     Observation <$> requiredField' "subject" .= subject <*> requiredField' "count" .= count
 
+-- | Check that local Chat and Generate can decode a schema-constrained reply
+-- into a required string and integer.
 structured :: Settings -> Client.Client -> Check Text
 structured settings client = do
   model <- inferenceModelFor settings client "--model" (generationModel settings)
@@ -121,12 +132,17 @@ structured settings client = do
     ]
   pure "Chat and Generate decoded a string subject and integer count with the Observation codec"
 
+-- | Parts retained by 'collectChat' up to completion, stop or failure.
 data ChatDeltas = ChatDeltas
-  { deltaText :: Text
-  , deltaThinking :: Text
-  , deltaCalls :: [ToolCall]
+  { deltaText :: Text       -- ^ Concatenated answer text.
+  , deltaThinking :: Text   -- ^ Concatenated thinking text.
+  , deltaCalls :: [ToolCall] -- ^ Decoded tool calls in stream order.
   }
 
+-- | Collect Chat content, thinking and tool calls in stream order, including
+-- the terminal record. The two projections extract Chat parts from progress
+-- and terminal records. The stop predicate runs after retaining each progress
+-- part. Return the retained deltas even when the stream stops or fails.
 collectChat :: Client.Client -> PreparedStream part final -> (part -> ChatPart) -> (final -> ChatPart)
   -> (ChatPart -> Bool) -> IO (ChatDeltas, Either Client.ClientError (Client.StreamResult final))
 collectChat client request progress terminal stopAfter = do
@@ -161,6 +177,8 @@ foldChat client request progress terminal stopAfter accumulate initial = do
   retained <- readIORef fragments
   pure (retained, result)
 
+-- | Check completion of Chat and Generate streams, then stop a separate Chat
+-- stream through its callback and check that partial text was retained.
 streaming :: Settings -> Client.Client -> Check Text
 streaming settings client = do
   model <- inferenceModelFor settings client "--model" (generationModel settings)
@@ -190,6 +208,8 @@ streaming settings client = do
     ]
   pure "Chat and Generate completed, and a separate Chat stream stopped with partial text"
 
+-- | Check that a completed Chat stream contains separate nonblank thinking and
+-- answer text.
 thinking :: Settings -> Client.Client -> Check Text
 thinking settings client = do
   model <- inferenceModelFor settings client "--thinking-model" (thinkingModel settings)
@@ -203,6 +223,8 @@ thinking settings client = do
   ensure "missing answer text (try a model that finishes within the token budget)" (nonBlank (deltaText deltas))
   pure "completed Chat with separate thinking and answer text"
 
+-- | Check that a completed Chat stream contains a decoded AAPL ticker tool
+-- call.
 streamTools :: Settings -> Client.Client -> Check Text
 streamTools settings client = do
   model <- inferenceModelFor settings client "--tool-model or --model" (toolModel settings)
@@ -217,6 +239,8 @@ streamTools settings client = do
     any ((== Right "0000320193") . lookupCik) (deltaCalls deltas)
   pure "completed Chat with a decoded ticker tool call"
 
+-- | Run the local AAPL tool exchange and check the exact final CIK. Exercise
+-- handler failure and turn exhaustion in separate exchanges.
 toolkit :: Settings -> Client.Client -> Check Text
 toolkit settings client = do
   model <- inferenceModelFor settings client "--tool-model or --model" (toolModel settings)

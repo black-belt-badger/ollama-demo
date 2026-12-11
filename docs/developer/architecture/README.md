@@ -24,8 +24,8 @@ contracts and pairs each prepared request with its response decoder.
 
 [Editable component diagram](components.puml)
 
-See the pinned [Ollama Client architecture](https://github.com/black-belt-badger/ollama-client/blob/a42f442e8ab5d15edf90c28dab2a04b889da3c19/docs/developer/architecture/README.md)
-and [Ollama API architecture](https://github.com/black-belt-badger/ollama-api/blob/4733e4d47d3b259fe4c00942835c35a8dae3b724/docs/developer/architecture/README.md)
+See the pinned [Ollama Client architecture](https://github.com/black-belt-badger/ollama-client/blob/938c73081babc1251e134ffc96f0c8c1b1a334bd/docs/developer/architecture/README.md)
+and [Ollama API architecture](https://github.com/black-belt-badger/ollama-api/blob/c4152d3e2fa3d68dc9b66c50987590759cc5e041/docs/developer/architecture/README.md)
 for library internals. The [coverage table](../coverage.md) maps registered
 workflows to their targets and prepared operations. Model discovery and scratch
 cleanup belong to Demo.Models. Demo.Services checks embeddings, decisions,

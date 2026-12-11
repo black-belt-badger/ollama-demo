@@ -1,5 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 
+-- | Checks for local server readiness, model discovery and model lifecycle
+-- operations.
 module Demo.Models (catalogue, readiness, inspectModel, running, residency, pull, push, scratch, blobs) where
 
 import Control.Concurrent (threadDelay)
@@ -24,6 +26,8 @@ import System.IO (stderr)
 import System.IO.Error (catchIOError, ioeGetErrorString, tryIOError)
 import System.IO.Temp (withSystemTempDirectory)
 
+-- | Probe readiness, version, status and the supported HEAD routes on the
+-- configured server.
 readiness :: Settings -> Client.Client -> Check Text
 readiness _ client = do
   independently
@@ -42,6 +46,8 @@ readiness _ client = do
     ]
   pure "readiness, version, status and HEAD probes decoded"
 
+-- | Decode portable, native and discovery views of the selected target's model
+-- catalogue.
 catalogue :: Settings -> Client.Client -> Check Text
 catalogue settings client = do
   let dest = destination settings
@@ -55,6 +61,8 @@ catalogue settings client = do
     ]
   pure "portable, native and discovery catalogues decoded"
 
+-- | Resolve an installed local model and check its modelfile and discovery
+-- description.
 inspectModel :: Settings -> Client.Client -> Check Text
 inspectModel settings client = do
   model <- modelRequired "--model" (generationModel settings) >>= localModel client
@@ -76,6 +84,8 @@ inspectModel settings client = do
     ]
   pure "model and discovery descriptions decoded"
 
+-- | Decode portable and native running-model inventories on the configured
+-- server.
 running :: Settings -> Client.Client -> Check Text
 running _ client = do
   independently
@@ -88,6 +98,9 @@ running _ client = do
     ]
   pure "portable and native running-model lists decoded"
 
+-- | Require an empty initial running-model inventory, then observe the local
+-- model after load and confirm its absence after unload. Attempt cleanup
+-- after an attempted load, including during interruption.
 residency :: Settings -> Client.Client -> Check Text
 residency settings client = do
   model <- modelRequired "--model" (generationModel settings) >>= localModel client
@@ -134,6 +147,8 @@ residency settings client = do
           <> numeric (runningVRAM entry) <> ", context tokens " <> numeric (runningContext entry)) entries
     numeric = maybe "unreported" shown
 
+-- | Exercise single and streamed Pull and confirm the requested model tag in a
+-- fresh catalogue after each successful transfer.
 pull :: Settings -> Client.Client -> Check Text
 pull settings client = do
   model <- modelRequired "--pull-model" (pullModel settings)
@@ -170,6 +185,8 @@ pullCatalogueName raw
     suffix = Text.toCaseFold (Text.strip tag)
     cloudTag = if ":" `Text.isInfixOf` snd (Text.breakOnEnd "/" base) then "-cloud" else ":cloud"
 
+-- | Confirm the installed registry identity before each Push mode, then check
+-- terminal success. Push can publish to the requested registry.
 push :: Settings -> Client.Client -> Check Text
 push settings client = do
   model <- modelRequired "--push-model" (pushModel settings)
@@ -184,6 +201,8 @@ push settings client = do
     ]
   pure "single and streaming pushes reported success"
 
+-- | Check Copy and both Create modes with temporary model names, and attempt
+-- deletion of each scratch model during cleanup.
 scratch :: Settings -> Client.Client -> Check Text
 scratch settings client = do
   source <- modelRequired "--model" (generationModel settings) >>= localModel client
@@ -278,6 +297,8 @@ success :: Text -> Reply Progress -> Check ()
 success label reply =
   ensure (label <> ": expected terminal success") (progressStatus (replyValue reply) == "success")
 
+-- | Upload a fixed digest-verified blob and use HEAD to confirm its presence.
+-- The blob is retained in the configured store.
 blobs :: Settings -> Client.Client -> Check Text
 blobs _ client = do
   digest <- input "invalid fixed digest" $
