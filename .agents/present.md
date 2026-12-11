@@ -27,3 +27,8 @@ The [verification record](../docs/verification.md#live-verification) distinguish
 observed local and Cloud behavior from checks that still need a live run.
 [Demo #12](https://github.com/black-belt-badger/ollama-demo/issues/12) tracks
 the Hackage upload as part of the [coordinated release](https://github.com/black-belt-badger/ollama-api/issues/25).
+
+[PR #52](https://github.com/black-belt-badger/ollama-demo/pull/52) integrated
+the release pins, public module documentation and CI cache changes. The
+[final rehearsal](https://github.com/black-belt-badger/ollama-demo/issues/49)
+still needs to exercise the exact release archives before upload.
