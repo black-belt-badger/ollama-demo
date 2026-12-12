@@ -76,25 +76,63 @@ archive digest in its `sha256.txt`.
 
 ### Library documentation
 
-From the extracted Cabal source distribution, build the library's
-documentation with the locked plan.
+Build Haddock from the extracted Cabal source distribution. For release
+documentation, use the Hackage layout so links to dependency documentation
+use Hackage package paths.
 
 ```bash
-stack --lock-file error-on-write haddock --no-haddock-deps ollama-demo:lib
+cabal haddock --haddock-for-hackage lib:ollama-demo
+mkdir prepared-docs
+tar -xzf /path/to/ollama-demo-0.1.0.0-docs.tar.gz -C prepared-docs
+bash ci/check-doc-links.sh --repair-haddock prepared-docs/ollama-demo-0.1.0.0-docs
+bash ci/check-doc-links.sh --check-haddock prepared-docs/ollama-demo-0.1.0.0-docs
+tar --format=ustar -czf prepared-docs/ollama-demo-0.1.0.0-docs.tar.gz \
+  -C prepared-docs ollama-demo-0.1.0.0-docs
 ```
 
-Check the Haddock coverage report and the generated pages for all six
-exposed `Demo.*` modules.
+Use the prepared archive for release review. Haddock 2.31 can generate
+method links with missing anchors in derived instances. The preparation
+step adds an anchor within each affected instance and checks the rendered
+pages and their local file and fragment links. Review the coverage report
+for all six exposed `Demo.*` modules. When generating sibling documentation
+with local Haddock interfaces, check emitted API and Client destinations
+against the corresponding package pages and anchors as well.
 
-### Release dependencies from the package index
+### Replacement archive rehearsal
 
 The [development plan](../stack.yaml) and [lock](../stack.yaml.lock) pin
-API [`c4152d3`](https://github.com/black-belt-badger/ollama-api/commit/c4152d3e2fa3d68dc9b66c50987590759cc5e041)
-and Client [`938c730`](https://github.com/black-belt-badger/ollama-client/commit/938c73081babc1251e134ffc96f0c8c1b1a334bd).
-Demo resolves both libraries directly. The selected Client revision includes
-the [Client #77](https://github.com/black-belt-badger/ollama-client/issues/77)
-API repin in its own Stack plans. Reverify Demo's lock if release
-coordination selects a later Client revision.
+API [`9b4e5e9`](https://github.com/black-belt-badger/ollama-api/commit/9b4e5e97fd412a509f220952497641b76fb0780c)
+and Client [`f9d6d06`](https://github.com/black-belt-badger/ollama-client/commit/f9d6d06dc98ee34348e979de4f547210500e9d2c).
+Demo resolves both libraries directly at these revisions. The Stack plan
+uses `crypton-x509-1.11.1`, `crypton-x509-validation-1.11.0`,
+`crypton-x509-store-1.10.2`, `crypton-x509-system-1.10.2` and `tls-2.6.5`.
+The fixed commits were staged from local mirrors. Check GitHub reachability
+and hosted CI on both compiler jobs after publication of the commits.
+[Demo #56](https://github.com/black-belt-badger/ollama-demo/issues/56)
+
+To rehearse the replacement set, generate the Cabal source distributions
+from the three selected sources and record their SHA-256 digests. In a
+fresh directory, extract the archives under `unpacked/`, then use this
+joint Cabal project with the cached Hackage index.
+
+```bash
+printf 'packages: unpacked/*/*.cabal\ntests: True\n' > cabal.project
+cabal test --offline --with-compiler=ghc-9.10.3 all
+```
+
+Confirm the executable's effective certificate dependencies in the Cabal
+plan and the locked Stack dependency graph. Run the tests on a host with
+loopback sockets and set `OLLAMA_SCHEMA_TO_GRAMMAR` and
+`OLLAMA_GBNF_ACCEPTS` to the Client verifier's grammar programs. Install
+the replacement API and Client and run the Client's shipped consumer from
+outside the package trees. Attach the exact revisions, archive digests,
+solver choices and outcomes to the release record. Record which local and
+Cloud workflows were repeated with the replacement executable, and which
+require an appropriate server, models, account, registry or permission.
+[Demo #55](https://github.com/black-belt-badger/ollama-demo/issues/55) ·
+[Coordinated release](https://github.com/black-belt-badger/ollama-api/issues/25)
+
+### Release dependencies from the package index
 
 After the intended releases appear on
 Hackage, unpack each generated archive into a fresh directory and run the

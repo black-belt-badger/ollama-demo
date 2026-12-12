@@ -13,3 +13,6 @@
   embeddings for local Ollama.
 - Pin the release API and Client revisions, document the six exposed Demo
   modules, and record the direct Cloud embeddings verification gap.
+- Refresh the release pins and the Stack certificate dependency set.
+- Repair dangling instance-method anchors when preparing release Haddock
+  and check links across the generated Demo documentation.
