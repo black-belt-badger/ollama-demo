@@ -4,8 +4,12 @@ IFS=$'\n\t'
 
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 executable=
+checker_args=()
 if [[ ${1-} == --compile ]]; then
   executable=$2
+  shift 2
+elif [[ ${1-} == --check-haddock || ${1-} == --repair-haddock ]]; then
+  checker_args=("$1" "$2")
   shift 2
 fi
 
@@ -19,7 +23,7 @@ if ! "${stack_project[@]}" exec -- bash -c '
   "${stack_project[@]}" build --no-copy-bins network-uri tagsoup
 fi
 if [[ -z $executable ]]; then
-  exec "${stack_project[@]}" exec runghc -- "${packages[@]}" "$root/ci/CheckDocLinks.hs"
+  exec "${stack_project[@]}" exec runghc -- "${packages[@]}" -- "$root/ci/CheckDocLinks.hs" "${checker_args[@]}"
 fi
 
 "${stack_project[@]}" exec ghc -- "${packages[@]}" -outputdir "$(dirname -- "$executable")" \
