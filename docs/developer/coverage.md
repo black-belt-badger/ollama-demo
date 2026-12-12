@@ -3,9 +3,9 @@
 The [Stack plan](../../stack.yaml) pins [API
 `9b4e5e9`](https://github.com/black-belt-badger/ollama-api/tree/9b4e5e97fd412a509f220952497641b76fb0780c)
 and [Client
-`f9d6d06`](https://github.com/black-belt-badger/ollama-client/tree/f9d6d06dc98ee34348e979de4f547210500e9d2c).
+`37f4b3f`](https://github.com/black-belt-badger/ollama-client/tree/37f4b3f90179550fa3cfc456a542f21f8149a479).
 This table follows the pinned Client's [46-builder, 57-destination-pair
-inventory](https://github.com/black-belt-badger/ollama-client/blob/f9d6d06dc98ee34348e979de4f547210500e9d2c/test/InventoryCases.hs).
+inventory](https://github.com/black-belt-badger/ollama-client/blob/37f4b3f90179550fa3cfc456a542f21f8149a479/test/InventoryCases.hs).
 Every entry executes through `Ollama.Native.Client`. See [user
 instructions](../user/README.md) for invocation and [verification](../verification.md)
 for recorded outcomes.
@@ -55,7 +55,7 @@ for recorded outcomes.
   transport retry, timeouts, framing limits, and callback exceptions use
   controlled peers and sources in Client CI. Demo additionally exercises
   terminal-delta ordering, callback stop, premature EOF, typed decode failure
-  and raw tool history against loopback fixtures. [Client tests](https://github.com/black-belt-badger/ollama-client/tree/f9d6d06dc98ee34348e979de4f547210500e9d2c/test)
+  and raw tool history against loopback fixtures. [Client tests](https://github.com/black-belt-badger/ollama-client/tree/37f4b3f90179550fa3cfc456a542f21f8149a479/test)
 - Tool-calling models may omit IDs. The Demo preserves supplied IDs and
   supplies its own for absent IDs. Tool results carry both name and ID.
   The live stream displays decoded tool names, arguments and available IDs.

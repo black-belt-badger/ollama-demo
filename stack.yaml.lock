@@ -96,15 +96,15 @@ packages:
   original:
     hackage: unordered-containers-0.2.21.1
 - completed:
-    commit: f9d6d06dc98ee34348e979de4f547210500e9d2c
+    commit: 37f4b3f90179550fa3cfc456a542f21f8149a479
     git: https://github.com/black-belt-badger/ollama-client.git
     name: ollama-client
     pantry-tree:
-      sha256: b3d2171ac95ffa195d4a7fa0186d287ea91227a26dd16e90e119a12e9930da57
+      sha256: bd854e23283c5e8d18cae241953561845b567eb5c83d608dbd5d750b40172c0c
       size: 9074
     version: 0.1.0.0
   original:
-    commit: f9d6d06dc98ee34348e979de4f547210500e9d2c
+    commit: 37f4b3f90179550fa3cfc456a542f21f8149a479
     git: https://github.com/black-belt-badger/ollama-client.git
 - completed:
     commit: 9b4e5e97fd412a509f220952497641b76fb0780c

@@ -102,7 +102,7 @@ against the corresponding package pages and anchors as well.
 
 The [development plan](../stack.yaml) and [lock](../stack.yaml.lock) pin
 API [`9b4e5e9`](https://github.com/black-belt-badger/ollama-api/commit/9b4e5e97fd412a509f220952497641b76fb0780c)
-and Client [`f9d6d06`](https://github.com/black-belt-badger/ollama-client/commit/f9d6d06dc98ee34348e979de4f547210500e9d2c).
+and Client [`37f4b3f`](https://github.com/black-belt-badger/ollama-client/commit/37f4b3f90179550fa3cfc456a542f21f8149a479).
 Demo resolves both libraries directly at these revisions. The Stack plan
 uses `crypton-x509-1.11.1`, `crypton-x509-validation-1.11.0`,
 `crypton-x509-store-1.10.2`, `crypton-x509-system-1.10.2` and `tls-2.6.5`.
