@@ -1,5 +1,9 @@
 # Run Ollama Demo
 
+New to the three Haskell packages? Start with the
+[Chat walkthrough](chat-walkthrough.md) for checkout and installed commands
+and an explanation of how API, Client and Demo fit together.
+
 Use Stack 3.11.1 from the checkout. The first build may download the locked
 compiler and Haskell dependencies. The executable verifies real Ollama
 installations and reports `PASS`, `FAIL` or `SKIP` for each selected workflow.

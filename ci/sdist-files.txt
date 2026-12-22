@@ -19,6 +19,7 @@ docs/developer/architecture/streaming.svg
 docs/developer/coverage.md
 docs/developer/requirements/future.md
 docs/user/README.md
+docs/user/chat-walkthrough.md
 docs/verification.md
 ollama-demo.cabal
 package.yaml

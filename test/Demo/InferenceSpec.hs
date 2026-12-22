@@ -6,6 +6,7 @@ import Control.Monad.Except (runExceptT)
 import Control.Monad (forM_)
 import qualified Data.ByteString as BS
 import Data.IORef (newIORef, readIORef, writeIORef)
+import Data.List (isInfixOf, isPrefixOf)
 import qualified Data.Text as Text
 import Demo.Fixture
 import Demo.Inference
@@ -13,10 +14,42 @@ import Demo.Runner (Settings(..))
 import Ollama.Native.Client (StreamResult(..), Failure(..), failure)
 import Ollama.Native.Contracts
 import Ollama.Native.Operations (prepareChatStream)
+import System.Exit (ExitCode(..))
+import System.Process (readProcessWithExitCode)
 import Test.Hspec
 
 spec :: Spec
 spec = describe "inference workflows" $ do
+  forM_ [200, 404] $ \status ->
+    it ("reports single Chat HTTP " <> show status <> " through the CLI") $ do
+      let respond request = pure $
+            if requestLine request == "GET /api/tags HTTP/1.1"
+              then (200, catalogue)
+              else (status, if status == 200 then terminal else "{\"error\":\"model missing\"}")
+      ((exit, output, errors), requests) <- withServer respond $ \origin ->
+        readProcessWithExitCode "ollama-demo"
+          ["run", "chat", "--endpoint", Text.unpack origin, "--model", "fixture", "--timeout", "3"] ""
+      map requestLine requests `shouldBe` ["GET /api/tags HTTP/1.1", "POST /api/chat HTTP/1.1"]
+      let sent = drop 1 requests
+      map localSource sent `shouldBe` [True]
+      map (BS.isInfixOf "\"stream\":false" . requestBody) sent `shouldBe` [True]
+      errors `shouldBe` ""
+      if status == 200
+        then do
+          exit `shouldBe` ExitSuccess
+          lines output `shouldBe`
+            [ "PASS chat: decoded a complete Chat response with text"
+            , "Summary: 1 passed, 0 failed, 0 skipped"
+            ]
+        else do
+          exit `shouldBe` ExitFailure 1
+          case lines output of
+            [diagnostic, summary] -> do
+              diagnostic `shouldSatisfy` isPrefixOf "FAIL chat: POST /api/chat: "
+              diagnostic `shouldSatisfy` isInfixOf "UnexpectedStatus 404"
+              diagnostic `shouldSatisfy` isInfixOf "ReceivedStatus 404"
+              summary `shouldBe` "Summary: 0 passed, 1 failed, 0 skipped"
+            _ -> expectationFailure ("unexpected CLI output: " <> show output)
   it "accumulates text, thinking and tool calls in order, including the terminal delta once" $ do
     ((deltas, result), _) <- stream [first <> terminal] (const False)
     deltaText deltas `shouldBe` "partial and final"

@@ -1,6 +1,7 @@
 # Ollama Demo documentation
 
 - [Run the integration CLI](user/README.md)
+- [Choose a package and follow a Chat request](user/chat-walkthrough.md)
 - [CLI architecture and streaming workflow](developer/architecture/README.md)
 - [Public endpoint and behavior coverage](developer/coverage.md)
 - [Requirements for the integration CLI and release](developer/requirements/future.md)
