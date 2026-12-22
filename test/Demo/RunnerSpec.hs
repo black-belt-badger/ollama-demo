@@ -6,6 +6,7 @@ import Control.Monad.Except (runExceptT)
 import qualified Data.ByteString as ByteString
 import Data.IORef (modifyIORef', newIORef, readIORef)
 import Data.List (isPrefixOf, nub)
+import Data.Maybe (fromMaybe)
 import qualified Data.Text as Text
 import Data.Text.Encoding (decodeUtf8)
 import Demo.Fixture (localSettings)
@@ -36,6 +37,34 @@ spec = describe "workflow selection" $ do
           , "  | `embeddings` | Local |"
           ]
     tableIdentifiers guide `shouldBe` ["`chat`", "`chat`", "`embeddings`"]
+  it "retains an appended duplicate identifier from a row without an opening pipe" $ do
+    let guide = Text.unlines
+          [ "| Workflow | Target |"
+          , "| --- | --- |"
+          , "| `disconnect` | Local |"
+          , "`disconnect` | Local |"
+          ]
+    tableIdentifiers guide `shouldBe` ["`disconnect`", "`disconnect`"]
+  it "includes an extra identifier from a row without an opening pipe" $ do
+    let guide = Text.unlines
+          [ "| Workflow | Target |"
+          , "| --- | --- |"
+          , "| `disconnect` | Local |"
+          , "`fixture-extra` | Local |"
+          , ""
+          , "| Unrelated table | Target |"
+          , "| --- | --- |"
+          ]
+    tableIdentifiers guide `shouldBe` ["`disconnect`", "`fixture-extra`"]
+  it "continues through a single-cell row without any pipes" $ do
+    let guide = Text.unlines
+          [ "| Workflow | Target |"
+          , "| --- | --- |"
+          , "| `chat` | Local |"
+          , "`chat`"
+          , "| `disconnect` | Local |"
+          ]
+    tableIdentifiers guide `shouldBe` ["`chat`", "`chat`", "`disconnect`"]
   it "fails an explicitly incompatible workflow without executing it" $ do
     runSelection quiet cases localSettings (Named "hosted") unexpected
       `shouldReturn` [Fail "incompatible with this target"]
@@ -111,5 +140,8 @@ tableIdentifiers guide = map firstCell rows
   where
     normalizedLines = map (Text.dropWhile (\c -> c == ' ' || c == '\t')) (Text.lines guide)
     table = dropWhile (not . Text.isPrefixOf "| Workflow |") normalizedLines
-    rows = takeWhile (Text.isPrefixOf "|") (drop 2 table)
-    firstCell = Text.strip . Text.takeWhile (/= '|') . Text.drop 1
+    -- The guide separates its capability table from the next block with a blank line.
+    rows = takeWhile (not . Text.null . Text.strip) (drop 2 table)
+    firstCell row = Text.strip (Text.takeWhile (/= '|') cells)
+      where
+        cells = fromMaybe row (Text.stripPrefix "|" row)
