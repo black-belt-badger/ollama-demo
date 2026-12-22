@@ -41,7 +41,14 @@ The verifier uses an empty Stack configuration file in place of the user
 and system files and reuses the configured Stack root and dependency cache.
 It runs Hspec in the checkout and extracted tree with `HSPEC_*` environment
 variables and `.hspec` files ignored. The staged executable runs `--help`
-with the threaded runtime enabled and `list` with an empty environment.
+with the threaded runtime enabled, plus `run --help` and `list` with an
+empty environment.
+
+The [workflow drift example](../test/Demo/RunnerSpec.hs) compares every
+identifier in the built CLI's `list`, the registry and the shipped
+[capability table](user/workflows.md). It fails on missing, extra or
+duplicate identifiers. Run it from the package root with
+`stack test --rerun-tests --test-arguments='--match "keeps workflow identifiers"'`.
 
 Hosted CI runs the full verifier on the exact PR head and proposed merge
 with each compiler. The runner restores GHC installations by compiler,
@@ -177,24 +184,40 @@ models or credentials.
 
 ## Live verification
 
-Use the [local and cloud commands](user/README.md) and record the Ollama
+Use the [local and Cloud commands](user/README.md) and record the Ollama
 version, model tags, workflows, outcomes and unavailable prerequisites.
-The [coverage table](developer/coverage.md) identifies every prepared
-operation and both library revisions. Run local verification regularly
-and authenticated Cloud verification periodically. For the coordinated
-release, repeat this evidence against the intended release versions.
+The [workflow capability table](user/workflows.md) maps each listed
+workflow to its prerequisite, effects and evidence. The
+[developer operation map](developer/coverage.md) identifies the prepared
+operations and both library revisions.
+
+### Replacement archive live receipts
+
+On 2026-12-12, replacement archives from API `9b4e5e9`, Client `f9d6d06`
+and Demo `4a3151b` passed 20 distinct local workflows on Ollama 0.40.17
+across the primary server and a disposable store. The primary server
+used `qwen3:0.6b`, `all-minilm:latest`, `tev1:latest` and `ggml` where
+applicable. The disposable store exercised Pull, scratch cleanup and blob
+upload. The receipt includes hashes and the joint Cabal results.
+[Local rehearsal, Demo #55](https://github.com/black-belt-badger/ollama-demo/issues/55#issuecomment-7649056028)
+
+The same archive-built executable passed 11 Cloud workflows with zero
+failures and 17 skips. The rehearsal used `gpt-oss:20b` for inference and
+tools, and `clef:27b` for decisions.
+[Cloud rehearsal, Demo #55](https://github.com/black-belt-badger/ollama-demo/issues/55#issuecomment-7649071644)
+
+These are historical outcomes for the recorded archives and prerequisites.
+For coordinated release evidence, use the intended release archives.
 
 ### Cloud embeddings
 
-The coordinated release review of Demo `596a216` recorded an authenticated
-Cloud embedding probe returning HTTP 401 while authenticated Chat succeeded.
-The Cloud catalogue offered no embedding model, and the public catalogue
-filtered for both Cloud and Embedding still listed zero models during this
-release check. Direct Cloud embeddings remain unverified. Demo keeps
-`embeddings` and `embed-runner` local. No authenticated Cloud requests were
-made for this release check.
-[Demo #50](https://github.com/black-belt-badger/ollama-demo/issues/50) ·
-[Cloud embedding catalogue](https://ollama.com/search?c=cloud&c=embedding)
+Text embeddings were verified with local Ollama using `all-minilm`.
+Direct Ollama Cloud embeddings remain unverified. Demo keeps
+`embeddings` and `embed-runner` local. On 2026-12-12 the direct Cloud
+catalogue returned 27 models with no recognizable embedding model.
+An authenticated direct `/api/embed` probe with `all-minilm:latest`
+returned HTTP 401 and the Chat control returned HTTP 200 with the same
+credential. [Probe, Demo #50](https://github.com/black-belt-badger/ollama-demo/issues/50#issuecomment-7651491641)
 
 A future verification run needs a provider-confirmed Cloud model tag with
 text embedding capability, an Ollama account and API key authorized for

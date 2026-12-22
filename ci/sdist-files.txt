@@ -20,6 +20,7 @@ docs/developer/coverage.md
 docs/developer/requirements/future.md
 docs/user/README.md
 docs/user/chat-walkthrough.md
+docs/user/workflows.md
 docs/verification.md
 ollama-demo.cabal
 package.yaml

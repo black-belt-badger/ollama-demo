@@ -4,7 +4,9 @@ module Demo.RunnerSpec (spec) where
 
 import Control.Monad.Except (runExceptT)
 import Data.IORef (modifyIORef', newIORef, readIORef)
-import Data.List (isPrefixOf)
+import Data.List (isPrefixOf, nub)
+import qualified Data.Text as Text
+import qualified Data.Text.IO as Text
 import Demo.Fixture (localSettings)
 import Demo.Runner
 import Demo.Workflows (workflows)
@@ -14,6 +16,19 @@ import Test.Hspec
 
 spec :: Spec
 spec = describe "workflow selection" $ do
+  it "keeps workflow identifiers in sync across list, the registry and the shipped table" $ do
+    (code, listing, errors) <- readProcessWithExitCode "ollama-demo" ["list"] ""
+    code `shouldBe` ExitSuccess
+    errors `shouldBe` ""
+    let registry = map workflowName workflows
+        listed = map (Text.takeWhile (/= ' ')) (Text.lines (Text.pack listing))
+    registry `shouldBe` nub registry
+    listed `shouldBe` registry
+    guide <- Text.readFile "docs/user/workflows.md"
+    let table = dropWhile (not . Text.isPrefixOf "| Workflow |") (Text.lines guide)
+        rows = takeWhile (Text.isPrefixOf "|") (drop 2 table)
+        firstCell = Text.strip . Text.takeWhile (/= '|') . Text.drop 1
+    map firstCell rows `shouldMatchList` map (\name -> "`" <> name <> "`") registry
   it "fails an explicitly incompatible workflow without executing it" $ do
     runSelection quiet cases localSettings (Named "hosted") unexpected
       `shouldReturn` [Fail "incompatible with this target"]

@@ -18,10 +18,14 @@ stack run ollama-demo -- run structured --model qwen3:0.6b
 ```
 
 See the [user instructions](docs/user/README.md) for local and Cloud runs,
+[workflow capabilities](docs/user/workflows.md) for inputs, effects and evidence,
 [architecture](docs/developer/architecture/README.md) for the CLI and streaming workflow,
 [coverage](docs/developer/coverage.md) for prerequisites and endpoint mappings,
 and [verification](docs/verification.md) for offline checks and live evidence.
 The [contributor workflow](CONTRIBUTING.md) covers build and review.
+
+Text embeddings were verified with local Ollama using `all-minilm`.
+Direct Ollama Cloud embeddings remain unverified.
 
 MIT licensed. Marek Dudek directed the project. OpenAI Codex wrote the initial
 implementation.

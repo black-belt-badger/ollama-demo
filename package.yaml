@@ -43,6 +43,7 @@ extra-doc-files:
   - docs/developer/requirements/future.md
   - docs/user/README.md
   - docs/user/chat-walkthrough.md
+  - docs/user/workflows.md
   - docs/verification.md
 ghc-options: [-Wall, -Wcompat]
 dependencies: [base >= 4.20 && < 4.21]

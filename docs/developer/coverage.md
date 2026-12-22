@@ -6,9 +6,10 @@ and [Client
 `37f4b3f`](https://github.com/black-belt-badger/ollama-client/tree/37f4b3f90179550fa3cfc456a542f21f8149a479).
 This table follows the pinned Client's [46-builder, 57-destination-pair
 inventory](https://github.com/black-belt-badger/ollama-client/blob/37f4b3f90179550fa3cfc456a542f21f8149a479/test/InventoryCases.hs).
-Every entry executes through `Ollama.Native.Client`. See [user
-instructions](../user/README.md) for invocation and [verification](../verification.md)
-for recorded outcomes.
+Every entry executes through `Ollama.Native.Client`. See the
+[workflow capability table](../user/workflows.md) for per-workflow target,
+flag, effect and evidence details, and [verification](../verification.md)
+for the dated receipts and checkout checks.
 
 | Endpoint and public prepared operations | Workflow | Target and prerequisites | Assertion |
 | --- | --- | --- | --- |
@@ -16,9 +17,9 @@ for recorded outcomes.
 | GET `/api/tags` (`prepareTags`, `prepareNativeTags`, `prepareTagsDiscovery`) | `catalogue` | Local or public Cloud, anonymous | All three catalogue projections decode |
 | POST `/api/show` (`prepareShow`, `prepareShowDiscovery`) | `show`, `native-inference`, `embed-runner` | Local model. Native inference and runner embedding check the manifest selected with `--runner` | Selected model's modelfile and discovery fields. Selected runners must provide a usable description with no remote backing markers |
 | GET `/api/ps` (`preparePS`, `prepareNativePS`) | `running`, `residency` | Local. Residency requires an empty initial inventory, a completion `--model` and `--allow-residency` | Both projections decode. Before/load/unload observations report resident size and VRAM in bytes and context in tokens when supplied |
-| POST `/api/chat` and `/api/generate` (`prepareChat`, `prepareGenerate`) | `chat`, `generate`, `residency` | Local or Cloud with `--model`. Cloud inference requires `OLLAMA_API_KEY` and `--allow-cloud-cost`. Residency is local | Nonempty complete text or the residency transition requested by keep-alive |
+| POST `/api/chat` and `/api/generate` (`prepareChat`, `prepareGenerate`) | `chat`, `generate`, `residency` (Generate only) | Local or Cloud with `--model`. Cloud inference requires `OLLAMA_API_KEY` and `--allow-cloud-cost`. Residency is local | Nonempty complete text or the residency transition requested by keep-alive |
 | POST `/api/chat` and `/api/generate` (`prepareChatStream`, `prepareGenerateStream`) | `streaming`, `thinking`, `stream-tools` | Local or opted-in authenticated Cloud. Completion model, `--thinking-model` or `--tool-model` with the required capability | Ordered text, thinking and tool-call deltas, terminal completion, and callback stop with retained partial text |
-| POST `/api/chat` (`prepareChat`) | `tool-loop` | Local tool model. In-process AAPL fixture | Ordered multi-turn history, returned IDs or unique application IDs, exact CIK digits after a tool call, handler error and turn exhaustion |
+| POST `/api/chat` (`prepareChat`) | `tool-loop` | Local `--tool-model` (falls back to `--model`), optional `--max-turns`. In-process AAPL fixture | Ordered multi-turn history, returned IDs or unique application IDs, exact CIK digits after a tool call, handler error and turn exhaustion |
 | POST `/api/chat` and `/api/generate` (`prepareNativeChat`, `prepareNativeChatStream`, `prepareNativeGenerate`, `prepareNativeGenerateStream`) | `native-inference` | Local `--model`, optional `--runner` | Native envelopes, complete text in both modes and available Generate context metadata |
 | POST `/api/chat` and `/api/generate` (`runStructuredChat`, `runStructuredGenerate`) | `structured` | Local `--model` with schema support | Request uses the schema derived from a Haskell codec. Reply decodes to a required string and integer through the codec |
 | POST `/api/embed` (`prepareEmbed`) | `embeddings` | Local with `--embed-model`, including an empty-batch probe | Two nonempty vectors for two inputs. Zero for the empty batch |
@@ -36,7 +37,8 @@ for recorded outcomes.
 
 ## Scope of verification
 
-- Demo's embedding workflows use local models. The API and Client expose a
+- Text embeddings were verified with local Ollama using `all-minilm`.
+  Direct Ollama Cloud embeddings remain unverified. The API and Client expose a
   portable text request for direct Cloud, whose provider behavior remains
   unverified. Local empty-batch, runner-selected and legacy embedding
   checks are outside that Cloud scope.
