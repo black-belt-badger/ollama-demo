@@ -24,3 +24,9 @@ The #3 implementation replaced the scripted interface with an integration-only
 CLI. It uses the two public libraries for remote calls, retains the AAPL
 lookup as an in-process handler, and keeps offline fixtures separate from live
 verification. [Coverage](../docs/developer/coverage.md)
+
+On 2026-12-22, Marek approved the installed CLI as Demo's supported interface
+before the first Hackage compatibility baseline. The executable and tests
+share the private `demo-workflows` sublibrary. Ollama API and Ollama Client
+provide the reusable Haskell contracts. [Demo #62](https://github.com/black-belt-badger/ollama-demo/issues/62) ·
+[Downstream verification](../docs/verification.md#downstream-cli-and-import-checks)
