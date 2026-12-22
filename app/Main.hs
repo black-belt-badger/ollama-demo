@@ -95,8 +95,11 @@ options = info (commands <**> helper) $
   fullDesc <> progDesc "Verify the pinned Ollama API and Client against a real Ollama installation"
   where
     commands = hsubparser $
-      command "list" (info (pure List <**> helper) (progDesc "List workflows, targets and prerequisites"))
-      <> command "run" (info (runOptions <**> helper) (progDesc "Run a named workflow or all workflows"))
+      command "list" (info (pure List <**> helper) (progDesc "List workflows, targets, opt-ins and prerequisites"))
+      <> command "run" (info (runOptions <**> helper) (progDesc
+        ("Run a named workflow or all workflows. Named runs fail on incompatibility or missing opt-ins. "
+          <> "Bulk runs skip excluded workflows and continue after failures. "
+          <> "Exit successfully when at least one check passes and none fail. See list for prerequisites.")))
 
 runOptions :: Parser Command
 runOptions = Run <$> selected <*> connectionOptions <*> settingsOptions
@@ -124,14 +127,14 @@ settingsOptions = makeSettings
   <*> modelOption "model" "General Chat/Generate model"
   <*> modelOption "thinking-model" "Model that emits thinking"
   <*> modelOption "tool-model" "Tool-capable model (defaults to --model)"
-  <*> modelOption "embed-model" "Embedding model"
+  <*> modelOption "embed-model" "Local text embedding model"
   <*> modelOption "decision-model" "System One model"
   <*> modelOption "pull-model" "Registry model to install"
   <*> modelOption "push-model" "Installed model to publish in a writable registry namespace"
-  <*> modelOption "runner" "Native runner or manifest selector"
+  <*> modelOption "runner" "Required for embed-runner, optional for native-inference and pull"
   <*> optional (strOption (long "disconnect-key" <> metavar "ENCODED-KEY" <> help "Disposable server session key segment"))
-  <*> strOption (long "search-query" <> metavar "QUERY" <> value "Ollama documentation" <> help "Web search input")
-  <*> strOption (long "fetch-url" <> metavar "URL" <> value "https://example.com/" <> help "Public URL to fetch")
+  <*> strOption (long "search-query" <> metavar "QUERY" <> value "Ollama documentation" <> showDefault <> help "Web search input")
+  <*> strOption (long "fetch-url" <> metavar "URL" <> value "https://example.com/" <> showDefault <> help "Public URL to fetch")
   <*> option (boundedNumber 2 20) (long "max-turns" <> metavar "N" <> value 4 <> showDefault
     <> help "Chat request limit for each normal tool loop (2 to 20)")
   where
@@ -145,7 +148,7 @@ settingsOptions = makeSettings
       [ optional (flag' Mutation (long "allow-mutations" <> help "Allow local pulls, scratch models and blob uploads"))
       , optional (flag' Residency (long "allow-residency" <> help "Allow local load and unload when the running inventory is empty"))
       , optional (flag' Push (long "allow-push" <> help "Allow publishing the specified model to its registry"))
-      , optional (flag' CloudCost (long "allow-cloud-cost" <> help "Allow cloud inference and web requests"))
+      , optional (flag' CloudCost (long "allow-cloud-cost" <> help "Allow direct Cloud inference and allow web requests on either target"))
       , optional (flag' ServerAccount (long "allow-server-account" <> help "Allow use of the local server's signed-in account"))
       , optional (flag' AccountChange (long "allow-account-changes" <> help "Allow a named workflow to change that account's session"))
       ]

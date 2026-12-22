@@ -1,5 +1,9 @@
 # Run Ollama Demo
 
+New to the three Haskell packages? Start with the
+[Chat walkthrough](chat-walkthrough.md) for checkout and installed commands
+and an explanation of how API, Client and Demo fit together.
+
 Use Stack 3.11.1 from the checkout. The first build may download the locked
 compiler and Haskell dependencies. The executable verifies real Ollama
 installations and reports `PASS`, `FAIL` or `SKIP` for each selected workflow.
@@ -10,12 +14,9 @@ stack run ollama-demo -- list
 stack run ollama-demo -- run --help
 ```
 
-`run WORKFLOW` selects one workflow. `run all` (also `run` with no workflow
-name) reports exclusions and continues past independent failures. Missing
-prerequisites fail applicable workflows. Selecting an incompatible workflow
-or omitting its opt-in flags in a named run fails with a reason. Exit status
-is nonzero if any workflow fails or every workflow is skipped. Ctrl-C ends
-the run with status 130.
+Use the [workflow table](workflows.md) to choose inputs and opt-ins and see
+what tests and live runs establish. It explains
+[selection, outcomes and exit codes](workflows.md#select-a-workflow).
 
 ## Local Ollama
 
@@ -98,9 +99,8 @@ stack run ollama-demo -- run chat --target cloud \
 
 For a broader run, use `run all --target cloud --allow-cloud-cost` with
 `--model`, `--thinking-model`, `--tool-model` and `--decision-model` chosen
-for the hosted routes. Embedding workflows are local. A named Cloud
-embedding run fails as incompatible and a Cloud all-workflows run skips
-these checks. Direct Cloud embeddings remain unverified.
+for the hosted routes. Text embeddings were verified with local Ollama using
+`all-minilm`. Direct Ollama Cloud embeddings remain unverified.
 [Cloud embeddings verification](../verification.md#cloud-embeddings)
 
 Cloud account routes use the environment key. The public catalogue

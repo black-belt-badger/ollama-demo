@@ -14,7 +14,7 @@ deterministic Hspec fixtures for checkout tests.
 
 ## Local verification
 
-Use Bash, Git and Stack 3.11.1. The default [Stack plan](stack.yaml) uses
+Use Bash, Git, `cmark-gfm`, Pandoc and Stack 3.11.1. The default [Stack plan](stack.yaml) uses
 GHC 9.10.3, LTS 24.67 and pinned API and Client Git revisions. The first build may
 fetch the locked dependencies and compiler. The offline tests run
 without an Ollama service, model, GPU or credentials.

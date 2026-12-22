@@ -214,6 +214,7 @@ run_tests
   env -i "$executable" --help +RTS -N2 -RTS | tee "$work/cabal/help.txt"
   awk '/^Usage:/ { usage = 1 } /^[[:space:]]+list[[:space:]]/ { list = 1 }
        END { exit !(usage && list) }' "$work/cabal/help.txt"
+  env -i "$executable" run --help | tee "$work/cabal/run-help.txt"
   env -i "$executable" list | tee "$work/cabal/list.txt"
   awk '/^readiness / { readiness = 1 } /^structured / { structured = 1 }
        END { exit !(readiness && structured) }' "$work/cabal/list.txt"
