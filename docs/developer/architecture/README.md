@@ -24,8 +24,8 @@ contracts and pairs each prepared request with its response decoder.
 
 [Editable component diagram](components.puml)
 
-See the pinned [Ollama Client architecture](https://github.com/black-belt-badger/ollama-client/blob/37f4b3f90179550fa3cfc456a542f21f8149a479/docs/developer/architecture/README.md)
-and [Ollama API architecture](https://github.com/black-belt-badger/ollama-api/blob/9b4e5e97fd412a509f220952497641b76fb0780c/docs/developer/architecture/README.md)
+See the pinned [Ollama Client architecture](https://github.com/black-belt-badger/ollama-client/blob/9aec7c9626ae745797270f5bf19ae5e08d2cb678/docs/developer/architecture/README.md)
+and [Ollama API architecture](https://github.com/black-belt-badger/ollama-api/blob/0e9f2cc1b613c1b806aa20c5392ccca761a56210/docs/developer/architecture/README.md)
 for library internals. The [coverage table](../coverage.md) maps registered
 workflows to their targets and prepared operations. Model discovery and scratch
 cleanup belong to Demo.Models. Demo.Services checks embeddings, decisions,
@@ -55,7 +55,9 @@ order, including the terminal record. Native Chat completion tracks whether
 any nonblank answer text arrived. On the separate Chat stop probe, `collectChat`
 saves the progress fragment before returning `Stop` on the first fragment
 with nonblank answer text. Client returns `Right Stopped` and discards buffered
-records. The Demo checks that partial text was retained. A terminal reply
+records. Client reports `Completed` or `Stopped` after response and
+connection release. EOF without a terminal record after `Continue`
+is `IncompleteStream`. The Demo checks that partial text was retained. A terminal reply
 before the callback can stop the probe fails that check.
 
 `Demo.Runner.independently` runs all three checks and combines their errors.

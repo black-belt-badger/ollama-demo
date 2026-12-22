@@ -19,6 +19,9 @@ and [coverage](../coverage.md) for the implemented scenarios.
   of endpoint and behavior coverage by target and prerequisite, with reasons
   for gaps. Assert stable properties such as typed structured output, schema
   conformance and stream completion.
+- Lead integration users to the CLI and application authors to the API and
+  Client manuals. Record a maintainer decision on support for direct Demo
+  imports before treating the current exposures as a compatibility promise.
 - Keep shared selection, prerequisite checks and reporting in a small runner.
   Keep each workflow's Client calls and assertions together.
 

@@ -1,11 +1,11 @@
 # Integration coverage
 
 The [Stack plan](../../stack.yaml) pins [API
-`9b4e5e9`](https://github.com/black-belt-badger/ollama-api/tree/9b4e5e97fd412a509f220952497641b76fb0780c)
+`0e9f2cc`](https://github.com/black-belt-badger/ollama-api/tree/0e9f2cc1b613c1b806aa20c5392ccca761a56210)
 and [Client
-`37f4b3f`](https://github.com/black-belt-badger/ollama-client/tree/37f4b3f90179550fa3cfc456a542f21f8149a479).
+`9aec7c9`](https://github.com/black-belt-badger/ollama-client/tree/9aec7c9626ae745797270f5bf19ae5e08d2cb678).
 This table follows the pinned Client's [46-builder, 57-destination-pair
-inventory](https://github.com/black-belt-badger/ollama-client/blob/37f4b3f90179550fa3cfc456a542f21f8149a479/test/InventoryCases.hs).
+inventory](https://github.com/black-belt-badger/ollama-client/blob/9aec7c9626ae745797270f5bf19ae5e08d2cb678/test/InventoryCases.hs).
 Every entry executes through `Ollama.Native.Client`. See the
 [workflow capability table](../user/workflows.md) for per-workflow target,
 flag, effect and evidence details, and [verification](../verification.md)
@@ -52,12 +52,12 @@ for the dated receipts and checkout checks.
   templates, deprecated context replay, alternative decision question/media
   forms, show-all-manifests and non-default account scopes require additional
   model profiles, source media or account privileges. Their codec branches
-  belong to the pinned libraries' offline cases. [API compatibility guide](https://github.com/black-belt-badger/ollama-api/blob/9b4e5e97fd412a509f220952497641b76fb0780c/docs/developer/architecture/ollama-server-compatibility.md)
+  belong to the pinned libraries' offline cases. [API compatibility guide](https://github.com/black-belt-badger/ollama-api/blob/0e9f2cc1b613c1b806aa20c5392ccca761a56210/docs/developer/architecture/ollama-server-compatibility.md)
 - The Demo uploads fixed bytes. Staged file uploads, wrong digests, redirect,
   transport retry, timeouts, framing limits, and callback exceptions use
   controlled peers and sources in Client CI. Demo additionally exercises
   terminal-delta ordering, callback stop, premature EOF, typed decode failure
-  and raw tool history against loopback fixtures. [Client tests](https://github.com/black-belt-badger/ollama-client/tree/37f4b3f90179550fa3cfc456a542f21f8149a479/test)
+  and raw tool history against loopback fixtures. [Client tests](https://github.com/black-belt-badger/ollama-client/tree/9aec7c9626ae745797270f5bf19ae5e08d2cb678/test)
 - Tool-calling models may omit IDs. The Demo preserves supplied IDs and
   supplies its own for absent IDs. Tool results carry both name and ID.
   The live stream displays decoded tool names, arguments and available IDs.

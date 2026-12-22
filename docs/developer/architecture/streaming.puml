@@ -54,12 +54,17 @@ loop independently: completed Chat, completed Generate, separate Chat stop probe
     API --> Client : Terminal ChatFinal\nor GenerateFinal
     Client -> Workflow : onFinal (retain finalMessage\nor finalOutput delta)
     Workflow --> Client : Finish terminal callback
-    Client --> Workflow : Right (Completed result)
+    Client -> Client : Release response and connection
+    Client --> Workflow : Right (Completed result) if release succeeds
   else Progress callback returned Stop
     Client -> Client : End stream and\ndiscard buffered records
-    Client --> Workflow : Right Stopped
-  else Request or stream failed
-    Client --> Workflow : Left ClientError
+    Client -> Client : Release response and connection
+    Client --> Workflow : Right Stopped if release succeeds
+  else Request, stream or release failed
+    Client --> Workflow : Left ClientError (including IncompleteStream for premature EOF)
+  else External asynchronous exception
+    Client -> Client : Release acquired resources
+    Client --> Workflow : Propagate exception
   end
   Workflow -> Workflow : Display captured output\nRequire nonblank text and check outcome:\nCompleted checks terminal done_reason\n(length fails with route and mode).\nThe stop probe expects Stopped.
 end
