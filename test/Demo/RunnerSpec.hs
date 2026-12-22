@@ -69,6 +69,18 @@ spec = describe "workflow selection" $ do
       `shouldReturn` Right ["chat", "fixture-extra"]
     fixtureIdentifiers (htmlTable [chatCell, rowHeader "chat"])
       `shouldReturn` Right ["chat", "chat"]
+  it "rejects a Workflow cell spanning two rows and shifting the next identifier into Target" $
+    fixtureIdentifiers (htmlTable
+      [ "<tr><td rowspan=\"2\"><code>chat</code></td><td>Local</td></tr>"
+      , "<tr><td><code>generate</code></td></tr>"
+      ]) `shouldReturn` spanned
+  it "rejects span attributes in headers and other columns" $ do
+    fixtureIdentifiers
+      [ "<table><thead><tr><th COLSPAN=2>Workflow</th></tr></thead>"
+      , "<tbody>", chatCell, "</tbody></table>"
+      ] `shouldReturn` spanned
+    fixtureIdentifiers (htmlTable ["<tr><th>chat<td rowspan=0>Local", "<tr><th>generate"])
+      `shouldReturn` spanned
   it "includes an extra identifier in an implicit body before an explicit tbody" $
     fixtureIdentifiers (htmlTableSections (rowHeader "fixture-extra" : explicitBody [chatCell]))
       `shouldReturn` Right ["fixture-extra", "chat"]
@@ -101,7 +113,7 @@ spec = describe "workflow selection" $ do
       ] `shouldReturn` Right ["chat"]
   it "keeps nested table rows out of the workflow table body" $
     fixtureIdentifiers (htmlTable
-      [ "<tr><th>chat<td><table><tr><td>nested</table>"
+      [ "<tr><th>chat<td><table><tr><td rowspan=2>nested</table>"
       , openRowHeader "disconnect"
       ]) `shouldReturn` Right ["chat", "disconnect"]
   it "rejects a body row with a missing or blank Workflow cell" $
@@ -178,6 +190,7 @@ spec = describe "workflow selection" $ do
     rowHeader name = openRowHeader name ++ "</tr>"
     openRowHeader name = "<tr><th scope=\"row\"><code>" ++ name ++ "</code></th><td>Local</td>"
     missing = Left "No rendered table has Workflow as its first column"
+    spanned = Left "Workflow table cells must not use rowspan or colspan"
     quiet _ _ = pure ()
     unexpected _ = expectationFailure "ineligible workflow executed" >> pure (Fail "unexpected execution")
     action "needs-model" = modelRequired "--model" Nothing >> pure "verified"
@@ -209,9 +222,12 @@ tableIdentifiers path = do
                ]
   pure $ case tables of
     [] -> Left "No rendered table has Workflow as its first column"
-    [sections] ->
-      let rows = concatMap bodyRows sections
-      in sequence (zipWith workflowIdentifier [1 :: Int ..] rows)
+    [sections]
+      | any hasCellSpan sections ->
+          Left "Workflow table cells must not use rowspan or colspan"
+      | otherwise ->
+          let rows = concatMap bodyRows sections
+          in sequence (zipWith workflowIdentifier [1 :: Int ..] rows)
     _ -> Left "Found more than one rendered table with Workflow as its first column"
   where
     -- HTML renderers put direct table rows in an implicit tbody.
@@ -219,6 +235,12 @@ tableIdentifiers path = do
     bodyRows (TagBranch "tbody" _ body) = tableRows body
     bodyRows _ = []
     tableRows section = [cells | TagBranch "tr" _ cells <- section]
+    -- Spans can shift the first physical cell into another rendered column.
+    hasCellSpan (TagBranch "table" _ _) = False
+    hasCellSpan (TagBranch tag attributes children) =
+      ((tag == "td" || tag == "th") && any ((`elem` ["rowspan", "colspan"]) . fst) attributes)
+        || any hasCellSpan children
+    hasCellSpan _ = False
     firstCell cells = listToMaybe
       [ (tag, Text.strip (Text.pack (innerText (flattenTree content))))
       | TagBranch tag _ content <- cells

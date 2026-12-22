@@ -48,8 +48,10 @@ The [workflow drift example](../test/Demo/RunnerSpec.hs) compares every
 identifier in the built CLI's `list`, the registry and the shipped
 [capability table](user/workflows.md). It uses the link checker's Pandoc
 GFM renderer and requires exactly one rendered table with a first column
-titled Workflow. It compares identifiers in that column, including
-duplicate entries. Run it from the package root with
+titled Workflow. The capability table must use unspanned cells so each
+row's first cell is in the Workflow column. The check rejects
+`rowspan` and `colspan` attributes and compares the identifiers,
+including duplicate entries. Run it from the package root with
 `stack test --rerun-tests --test-arguments='--match "keeps workflow identifiers"'`.
 
 Hosted CI runs the full verifier on the exact PR head and proposed merge
