@@ -16,7 +16,7 @@ import System.IO (hClose, hPutStr)
 import System.IO.Temp (withSystemTempFile)
 import System.Process (readProcessWithExitCode)
 import Test.Hspec
-import Text.HTML.TagSoup (innerText)
+import Text.HTML.TagSoup (Tag(..), innerText)
 import Text.HTML.TagSoup.Tree (TagTree(..), flattenTree, tagTree, universeTree)
 
 spec :: Spec
@@ -78,6 +78,32 @@ spec = describe "workflow selection" $ do
   it "reads a table with only implicit body rows and excludes its footer" $
     fixtureIdentifiers (htmlTableSections [chatCell, "<tfoot>" ++ rowHeader "total" ++ "</tfoot>"])
       `shouldReturn` Right ["chat"]
+  it "accepts all registry identifiers when body rows omit their end tags" $ do
+    let names = map workflowName workflows
+    fixtureIdentifiers (htmlTable (map (openRowHeader . Text.unpack) names))
+      `shouldReturn` Right names
+  it "includes extra and duplicate workflow rows with omitted end tags" $ do
+    let names = map workflowName workflows
+        rows = map (rowHeader . Text.unpack) names
+    fixtureIdentifiers (htmlTable (openRowHeader "fixture-extra" : rows))
+      `shouldReturn` Right ("fixture-extra" : names)
+    fixtureIdentifiers (htmlTable (openRowHeader "chat" : rows))
+      `shouldReturn` Right ("chat" : names)
+    fixtureIdentifiers (htmlTable (rows ++ [openRowHeader "fixture-extra"]))
+      `shouldReturn` Right (names ++ ["fixture-extra"])
+    fixtureIdentifiers (htmlTable (rows ++ [openRowHeader "chat"]))
+      `shouldReturn` Right (names ++ ["chat"])
+  it "reads omitted cell, row and section end tags and excludes the footer" $
+    fixtureIdentifiers
+      [ "<table><thead><tr><th>Workflow<th>Target"
+      , "<tbody><tr><th scope=\"row\"><code>chat</code><td>Local"
+      , "<tfoot><tr><th>Total<td>1</table>"
+      ] `shouldReturn` Right ["chat"]
+  it "keeps nested table rows out of the workflow table body" $
+    fixtureIdentifiers (htmlTable
+      [ "<tr><th>chat<td><table><tr><td>nested</table>"
+      , openRowHeader "disconnect"
+      ]) `shouldReturn` Right ["chat", "disconnect"]
   it "rejects a body row with a missing or blank Workflow cell" $
     mapM_ (\row -> fixtureIdentifiers (htmlTable [chatCell, row]) `shouldReturn`
       Left "Workflow table body row 2 has no usable first cell")
@@ -149,7 +175,8 @@ spec = describe "workflow selection" $ do
       ["<table>", "<thead><tr><th>Workflow</th><th>Target</th></tr></thead>"]
       ++ sections ++ ["</table>"]
     chatCell = "<tr><td><code>chat</code></td><td>Local</td></tr>"
-    rowHeader name = "<tr><th scope=\"row\"><code>" ++ name ++ "</code></th><td>Local</td></tr>"
+    rowHeader name = openRowHeader name ++ "</tr>"
+    openRowHeader name = "<tr><th scope=\"row\"><code>" ++ name ++ "</code></th><td>Local</td>"
     missing = Left "No rendered table has Workflow as its first column"
     quiet _ _ = pure ()
     unexpected _ = expectationFailure "ineligible workflow executed" >> pure (Fail "unexpected execution")
@@ -176,7 +203,7 @@ tableIdentifiers :: FilePath -> IO (Either String [Text.Text])
 tableIdentifiers path = do
   tags <- readGfmTags path
   let tables = [ sections
-               | TagBranch "table" _ sections <- universeTree (tagTree tags)
+               | TagBranch "table" _ sections <- universeTree (tagTree (closeTableTags tags))
                , TagBranch "thead" _ header <- sections
                , [name | Just ("th", name) <- map firstCell (tableRows header)] == ["Workflow"]
                ]
@@ -200,3 +227,30 @@ tableIdentifiers path = do
     workflowIdentifier rowNumber cells = case firstCell cells of
       Just (_, name) | not (Text.null name) -> Right name
       _ -> Left ("Workflow table body row " ++ show rowNumber ++ " has no usable first cell")
+
+-- Pandoc preserves raw HTML, and TagSoup's tree needs explicit end tags.
+-- A new section, row or cell closes siblings at its level and their children.
+-- A nested table starts a new scope and leaves its enclosing cell open.
+closeTableTags :: [Tag String] -> [Tag String]
+closeTableTags = go []
+  where
+    go _ [] = []
+    go open (tag : rest) = case tag of
+      TagOpen "table" _ -> tag : go ("table" : open) rest
+      TagOpen name _
+        | not (null open), Just level <- tableLevel name ->
+            let (omitted, parents) = span (atLeast level) open
+            in map TagClose omitted ++ (tag : go (name : parents) rest)
+      TagClose name
+        | Just level <- tableLevel name
+        , (omitted, parent : parents) <- span (atLeast (level + 1)) open
+        , parent == name -> map TagClose omitted ++ (tag : go parents rest)
+      _ -> tag : go open rest
+    atLeast level name = maybe False (>= level) (tableLevel name)
+    tableLevel :: String -> Maybe Int
+    tableLevel name
+      | name == "table" = Just 0
+      | name `elem` ["thead", "tbody", "tfoot"] = Just 1
+      | name == "tr" = Just 2
+      | name `elem` ["th", "td"] = Just 3
+      | otherwise = Nothing
