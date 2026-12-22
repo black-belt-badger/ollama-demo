@@ -4,7 +4,9 @@ LICENSE
 README.md
 app/Main.hs
 ci/CheckDocLinks.hs
+ci/check-consumer.sh
 ci/check-doc-links.sh
+ci/consumer/Main.hs
 ci/sdist-files.txt
 ci/support/Markdown.hs
 ci/test-doc-links.sh

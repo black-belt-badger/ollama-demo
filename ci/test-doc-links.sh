@@ -69,49 +69,42 @@ sed 's/diagram\.svg/missing.svg/' original > README.md
 reject 'missing package link target missing.svg'
 printf 'Documentation link fixtures passed.\n'
 
-haddock="$fixture/haddock"
-mkdir -- "$haddock"
-for module in Exchange Inference Models Runner Services Workflows; do
-  printf '<p id="module-doc">Module docs.</p>\n' > "$haddock/Demo-$module.html"
-done
-page="$haddock/Demo-Runner.html"
-cat >> "$page" <<'HTML'
-<p id="v:present">Exported declaration</p>
-<details id="i:id:First:Show:1"><div class="subs methods">
-<p class="src"><a href="#v:show">show</a> <a href="#v:show" class="selflink">#</a></p>
-<p class="src"><a href="#v:present">present</a></p>
-</div></details>
-<details id="i:id:Second:Show:1"><div class="subs methods">
-<p class="src"><a href="#v:show">show</a> <a href="#v:show" class="selflink">#</a></p>
-</div></details>
-<a href="Demo-Models.html#module-doc">Another module</a>
-<a href="/package/ollama-api-0.1.3.0/docs/Ollama-Native-Contracts.html">Dependency docs</a>
+haddock="$fixture/ollama-demo-0.1.0.0-docs"
+component="$haddock/ollama-demo"
+mkdir -p -- "$component/src" "$haddock/docs/user"
+touch "$haddock/README.md" "$haddock/docs/user/chat-walkthrough.md" "$component/doc-index.html"
+page="$component/Main.html"
+cat > "$page" <<'HTML'
+<a href="/package/ollama-demo-0.1.0.0">Contents</a>
+<a href="doc-index.html">Index</a>
+<a href="src/Main.html">Source</a>
+<a href="src/Main.html#main">Source for main</a>
+<a href="/package/base-4.20.2.0/docs/Prelude.html#t:IO">Dependency docs</a>
 HTML
-cp -- "$page" raw-haddock
-if "$checker" --check-haddock "$haddock" > result 2>&1 ||
-   ! grep -Fq 'missing heading for #v:show' result; then
-  cat result >&2
-  printf 'Expected the checker to reject the raw instance-method link.\n' >&2
-  exit 1
-fi
-"$checker" --repair-haddock "$haddock"
-for instance in First Second; do
-  anchor="i:id:$instance:Show:1:v:show"
-  grep -Fq "id=\"$anchor\"><a href=\"#$anchor\"" "$page"
-  grep -Fq "href=\"#$anchor\" class=\"selflink\"" "$page"
-done
-grep -Fq '<p class="src"><a href="#v:present">present</a></p>' "$page"
-cp -- "$page" repaired-haddock
-"$checker" --repair-haddock "$haddock"
-cmp -- "$page" repaired-haddock
-cp -- raw-haddock "$page"
-printf '<p class="src"><a href="#v:show">Unrelated broken link</a></p>\n' >> "$page"
-if "$checker" --repair-haddock "$haddock" > result 2>&1 ||
-   ! grep -Fq 'missing heading for #v:show' result; then
-  cat result >&2
-  printf 'Expected the repair to leave unrelated broken links detectable.\n' >&2
-  exit 1
-fi
+printf '<p id="main">Source for main</p>\n' > "$component/src/Main.html"
+"$checker" --check-haddock "$haddock"
+
+reject_haddock() {
+  local expected=$1
+  if "$checker" --check-haddock "$haddock" > result 2>&1 || ! grep -Fq -- "$expected" result; then
+    cat result >&2
+    printf 'Expected the Haddock checker to reject %s\n' "$expected" >&2
+    exit 1
+  fi
+}
+
+cp -- "$page" original-haddock
+sed 's@/package/ollama-demo-0.1.0.0@/package/wrong-package@' original-haddock > "$page"
+reject_haddock "missing Contents link"
+cp -- original-haddock "$page"
+printf '<p id="missing">Wrong source anchor</p>\n' > "$component/src/Main.html"
+reject_haddock "missing heading for src/Main.html#main"
+printf '<p id="main">Source for main</p>\n' > "$component/src/Main.html"
+printf '<a href="file:///tmp/Prelude.html">Machine-local link</a>\n' >> "$page"
+reject_haddock "machine-local Haddock link"
+cp -- original-haddock "$page"
+touch "$component/src/Demo-Runner.html"
+reject_haddock "Unexpected private workflow page"
 printf 'Haddock link fixtures passed.\n'
 
 if [[ -n $check_package ]]; then
