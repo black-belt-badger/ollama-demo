@@ -5,6 +5,7 @@ module Demo.RunnerSpec (spec) where
 import Control.Monad.Except (runExceptT)
 import Data.IORef (modifyIORef', newIORef, readIORef)
 import Data.List (isPrefixOf, nub)
+import Data.Maybe (listToMaybe)
 import qualified Data.Text as Text
 import Demo.Fixture (localSettings)
 import Demo.Runner
@@ -50,7 +51,8 @@ spec = describe "workflow selection" $ do
       `shouldReturn` Left "Found more than one rendered table with Workflow as its first column"
   it "detects a workflow shifted out of its column by four spaces of indentation" $ do
     fixtureIdentifiers (table [chat, disconnect]) `shouldReturn` Right ["chat", "disconnect"]
-    fixtureIdentifiers (table [chat, "    " ++ disconnect]) `shouldReturn` Right ["chat", ""]
+    fixtureIdentifiers (table [chat, "    " ++ disconnect])
+      `shouldReturn` Left "Workflow table body row 2 has no usable first cell"
   it "includes indented rows and retains duplicate identifiers from the capability table" $ do
     fixtureIdentifiers [heading, "| :--- | ---: |", chat, " " ++ chat, "  " ++ disconnect]
       `shouldReturn` Right ["chat", "chat", "disconnect"]
@@ -60,6 +62,17 @@ spec = describe "workflow selection" $ do
       `shouldReturn` Right ["disconnect", "disconnect", "fixture-extra"]
   it "excludes prose after a table even when it contains workflow identifiers" $
     fixtureIdentifiers (table [chat, "`chat`", disconnect]) `shouldReturn` Right ["chat"]
+  it "includes row headers in the Workflow column, preserving extra and duplicate identifiers" $ do
+    fixtureIdentifiers (htmlTable [chatCell, rowHeader "disconnect"])
+      `shouldReturn` Right ["chat", "disconnect"]
+    fixtureIdentifiers (htmlTable [chatCell, rowHeader "fixture-extra"])
+      `shouldReturn` Right ["chat", "fixture-extra"]
+    fixtureIdentifiers (htmlTable [chatCell, rowHeader "chat"])
+      `shouldReturn` Right ["chat", "chat"]
+  it "rejects a body row with a missing or blank Workflow cell" $
+    mapM_ (\row -> fixtureIdentifiers (htmlTable [chatCell, row]) `shouldReturn`
+      Left "Workflow table body row 2 has no usable first cell")
+      ["<tr></tr>", "<tr><td> </td><td>Local</td></tr>", rowHeader ""]
   it "fails an explicitly incompatible workflow without executing it" $ do
     runSelection quiet cases localSettings (Named "hosted") unexpected
       `shouldReturn` [Fail "incompatible with this target"]
@@ -121,6 +134,11 @@ spec = describe "workflow selection" $ do
     chat = "| `chat` | Local |"
     disconnect = "| `disconnect` | Local |"
     table rows = heading : rule : rows
+    htmlTable rows =
+      ["<table>", "<thead><tr><th>Workflow</th><th>Target</th></tr></thead>", "<tbody>"]
+      ++ rows ++ ["</tbody>", "</table>"]
+    chatCell = "<tr><td><code>chat</code></td><td>Local</td></tr>"
+    rowHeader name = "<tr><th scope=\"row\"><code>" ++ name ++ "</code></th><td>Local</td></tr>"
     missing = Left "No rendered table has Workflow as its first column"
     quiet _ _ = pure ()
     unexpected _ = expectationFailure "ineligible workflow executed" >> pure (Fail "unexpected execution")
@@ -149,16 +167,21 @@ tableIdentifiers path = do
   let tables = [ sections
                | TagBranch "table" _ sections <- universeTree (tagTree tags)
                , TagBranch "thead" _ header <- sections
-               , firstColumn "th" header == ["Workflow"]
+               , [name | Just ("th", name) <- map firstCell (tableRows header)] == ["Workflow"]
                ]
   pure $ case tables of
     [] -> Left "No rendered table has Workflow as its first column"
-    [sections] -> Right (concat [firstColumn "td" rows | TagBranch "tbody" _ rows <- sections])
+    [sections] ->
+      let rows = concat [tableRows body | TagBranch "tbody" _ body <- sections]
+      in sequence (zipWith workflowIdentifier [1 :: Int ..] rows)
     _ -> Left "Found more than one rendered table with Workflow as its first column"
   where
-    firstColumn name rows =
-      [ Text.strip (Text.pack (innerText (flattenTree cell)))
-      | TagBranch "tr" _ cells <- rows
-      , (tag, cell) <- take 1 [(tag, content) | TagBranch tag _ content <- cells]
-      , tag == name
+    tableRows section = [cells | TagBranch "tr" _ cells <- section]
+    firstCell cells = listToMaybe
+      [ (tag, Text.strip (Text.pack (innerText (flattenTree content))))
+      | TagBranch tag _ content <- cells
+      , tag == "td" || tag == "th"
       ]
+    workflowIdentifier rowNumber cells = case firstCell cells of
+      Just (_, name) | not (Text.null name) -> Right name
+      _ -> Left ("Workflow table body row " ++ show rowNumber ++ " has no usable first cell")
