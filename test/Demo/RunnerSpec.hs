@@ -3,18 +3,20 @@
 module Demo.RunnerSpec (spec) where
 
 import Control.Monad.Except (runExceptT)
-import qualified Data.ByteString as ByteString
 import Data.IORef (modifyIORef', newIORef, readIORef)
 import Data.List (isPrefixOf, nub)
-import Data.Maybe (fromMaybe)
 import qualified Data.Text as Text
-import Data.Text.Encoding (decodeUtf8)
 import Demo.Fixture (localSettings)
 import Demo.Runner
 import Demo.Workflows (workflows)
+import Markdown (readGfmTags)
 import System.Exit (ExitCode(..))
+import System.IO (hClose, hPutStr)
+import System.IO.Temp (withSystemTempFile)
 import System.Process (readProcessWithExitCode)
 import Test.Hspec
+import Text.HTML.TagSoup (innerText)
+import Text.HTML.TagSoup.Tree (TagTree(..), flattenTree, tagTree, universeTree)
 
 spec :: Spec
 spec = describe "workflow selection" $ do
@@ -26,70 +28,38 @@ spec = describe "workflow selection" $ do
         listed = map (Text.takeWhile (/= ' ')) (Text.lines (Text.pack listing))
     registry `shouldBe` nub registry
     listed `shouldBe` registry
-    guide <- ByteString.readFile "docs/user/workflows.md"
-    case tableIdentifiers (decodeUtf8 guide) of
-      Left problem -> expectationFailure problem
-      Right identifiers -> identifiers `shouldMatchList` map (\name -> "`" <> name <> "`") registry
-  it "rejects a capability table whose delimiter has the wrong number of columns" $ do
-    let guide delimiter = Text.unlines
-          [ "| Workflow | Target |"
-          , delimiter
-          , "| `chat` | Local |"
-          ]
-        problem = Left "The capability table header and delimiter have different column counts"
-    tableIdentifiers (guide "| --- |") `shouldBe` problem
-    tableIdentifiers (guide "| --- | --- | --- |") `shouldBe` problem
-  it "rejects a capability table with a malformed delimiter cell" $ do
-    let guide = Text.unlines
-          [ "| Workflow | Target |"
-          , "| --- | - - |"
-          , "| `chat` | Local |"
-          ]
-    tableIdentifiers guide `shouldBe` Left "The capability table has an invalid delimiter"
-  it "rejects an over-indented capability table delimiter" $ do
-    let guide = Text.unlines
-          [ "| Workflow | Target |"
-          , "    | --- | --- |"
-          , "| `chat` | Local |"
-          ]
-    tableIdentifiers guide `shouldBe` Left "The capability table has an invalid delimiter"
+    result <- tableIdentifiers "docs/user/workflows.md"
+    case result of
+      Left problem -> expectationFailure ("docs/user/workflows.md: " ++ problem)
+      Right identifiers -> identifiers `shouldMatchList` listed
+  it "rejects malformed, misaligned and over-indented delimiters" $
+    mapM_ (\delimiter -> fixtureIdentifiers [heading, delimiter, chat] `shouldReturn` missing)
+      ["| --- |", "| --- | --- | --- |", "| --- | - - |", "    | --- | --- |"]
+  it "rejects a capability table inside a fenced example" $
+    fixtureIdentifiers (["```markdown"] ++ table [chat] ++ ["```"]) `shouldReturn` missing
+  it "rejects a capability table attached to the preceding paragraph" $ do
+    fixtureIdentifiers (["See the workflow capabilities below.", ""] ++ table [chat])
+      `shouldReturn` Right ["chat"]
+    fixtureIdentifiers (["See the workflow capabilities below."] ++ table [chat])
+      `shouldReturn` missing
+  it "rejects a table whose escaped header pipe prevents rendering" $
+    fixtureIdentifiers ["| Workflow | Target \\| Effects |", "| --- | --- | --- |",
+                        "| `chat` | Local | Reads a reply |"] `shouldReturn` missing
+  it "requires a single rendered capability table" $
+    fixtureIdentifiers (table [chat] ++ [""] ++ table [disconnect])
+      `shouldReturn` Left "Found more than one rendered table with Workflow as its first column"
+  it "detects a workflow shifted out of its column by four spaces of indentation" $ do
+    fixtureIdentifiers (table [chat, disconnect]) `shouldReturn` Right ["chat", "disconnect"]
+    fixtureIdentifiers (table [chat, "    " ++ disconnect]) `shouldReturn` Right ["chat", ""]
   it "includes indented rows and retains duplicate identifiers from the capability table" $ do
-    let guide = Text.unlines
-          [ "| Workflow | Target |"
-          , "| :--- | ---: |"
-          , "| `chat` | Local, Cloud |"
-          , " | `chat` | Local, Cloud |"
-          , "  | `embeddings` | Local |"
-          ]
-    tableIdentifiers guide `shouldBe` Right ["`chat`", "`chat`", "`embeddings`"]
-  it "retains an appended duplicate identifier from a row without an opening pipe" $ do
-    let guide = Text.unlines
-          [ "| Workflow | Target |"
-          , "| --- | --- |"
-          , "| `disconnect` | Local |"
-          , "`disconnect` | Local |"
-          ]
-    tableIdentifiers guide `shouldBe` Right ["`disconnect`", "`disconnect`"]
-  it "includes an extra identifier from a row without an opening pipe" $ do
-    let guide = Text.unlines
-          [ "| Workflow | Target |"
-          , "| --- | --- |"
-          , "| `disconnect` | Local |"
-          , "`fixture-extra` | Local |"
-          , ""
-          , "| Unrelated table | Target |"
-          , "| --- | --- |"
-          ]
-    tableIdentifiers guide `shouldBe` Right ["`disconnect`", "`fixture-extra`"]
-  it "continues through a single-cell row without any pipes" $ do
-    let guide = Text.unlines
-          [ "| Workflow | Target |"
-          , "| --- | --- |"
-          , "| `chat` | Local |"
-          , "`chat`"
-          , "| `disconnect` | Local |"
-          ]
-    tableIdentifiers guide `shouldBe` Right ["`chat`", "`chat`", "`disconnect`"]
+    fixtureIdentifiers [heading, "| :--- | ---: |", chat, " " ++ chat, "  " ++ disconnect]
+      `shouldReturn` Right ["chat", "chat", "disconnect"]
+  it "uses all rendered rows including rows without an opening pipe" $
+    fixtureIdentifiers (table [disconnect, "`disconnect` | Local |", "`fixture-extra` | Local |"]
+      ++ ["", "| Unrelated table | Target |", rule, chat])
+      `shouldReturn` Right ["disconnect", "disconnect", "fixture-extra"]
+  it "excludes prose after a table even when it contains workflow identifiers" $
+    fixtureIdentifiers (table [chat, "`chat`", disconnect]) `shouldReturn` Right ["chat"]
   it "fails an explicitly incompatible workflow without executing it" $ do
     runSelection quiet cases localSettings (Named "hosted") unexpected
       `shouldReturn` [Fail "incompatible with this target"]
@@ -146,6 +116,12 @@ spec = describe "workflow selection" $ do
     runSelection quiet selected (mutations { permissions = [Residency] }) (Named "residency")
       (const (pure (Pass "dispatched"))) `shouldReturn` [Pass "dispatched"]
   where
+    heading = "| Workflow | Target |"
+    rule = "| --- | --- |"
+    chat = "| `chat` | Local |"
+    disconnect = "| `disconnect` | Local |"
+    table rows = heading : rule : rows
+    missing = Left "No rendered table has Workflow as its first column"
     quiet _ _ = pure ()
     unexpected _ = expectationFailure "ineligible workflow executed" >> pure (Fail "unexpected execution")
     action "needs-model" = modelRequired "--model" Nothing >> pure "verified"
@@ -160,27 +136,29 @@ spec = describe "workflow selection" $ do
     workflow name targets required key explicit =
       Workflow name targets "" (const required) key explicit (\_ _ -> action name)
 
-tableIdentifiers :: Text.Text -> Either String [Text.Text]
-tableIdentifiers guide =
-  case dropWhile (not . isHeader) (Text.lines guide) of
-    header : delimiter : body
-      | length (cells header) /= length (cells delimiter) ->
-          Left "The capability table header and delimiter have different column counts"
-      | not (tableIndent delimiter && all delimiterCell (cells delimiter)) ->
-          Left "The capability table has an invalid delimiter"
-      -- The guide separates its capability table from the next block with a blank line.
-      | otherwise -> Right (map firstCell (takeWhile (not . Text.null . Text.strip) body))
-    _ -> Left "The capability table header or delimiter is missing"
+fixtureIdentifiers :: [String] -> IO (Either String [Text.Text])
+fixtureIdentifiers guide =
+  withSystemTempFile "demo-workflows.md" $ \path handle -> do
+    hPutStr handle (unlines guide)
+    hClose handle
+    tableIdentifiers path
+
+tableIdentifiers :: FilePath -> IO (Either String [Text.Text])
+tableIdentifiers path = do
+  tags <- readGfmTags path
+  let tables = [ sections
+               | TagBranch "table" _ sections <- universeTree (tagTree tags)
+               , TagBranch "thead" _ header <- sections
+               , firstColumn "th" header == ["Workflow"]
+               ]
+  pure $ case tables of
+    [] -> Left "No rendered table has Workflow as its first column"
+    [sections] -> Right (concat [firstColumn "td" rows | TagBranch "tbody" _ rows <- sections])
+    _ -> Left "Found more than one rendered table with Workflow as its first column"
   where
-    isHeader line = tableIndent line && "| Workflow |" `Text.isPrefixOf` dropIndent line
-    tableIndent line = Text.length indent <= 3 && Text.all (== ' ') indent
-      where
-        indent = Text.takeWhile (\c -> c == ' ' || c == '\t') line
-    dropIndent = Text.dropWhile (\c -> c == ' ' || c == '\t')
-    cells = map Text.strip . Text.splitOn "|" . dropSuffix "|" . dropPrefix "|" . Text.strip
-    delimiterCell cell = not (Text.null dashes) && Text.all (== '-') dashes
-      where
-        dashes = dropSuffix ":" (dropPrefix ":" cell)
-    firstCell = Text.strip . Text.takeWhile (/= '|') . dropPrefix "|" . dropIndent
-    dropPrefix prefix value = fromMaybe value (Text.stripPrefix prefix value)
-    dropSuffix suffix value = fromMaybe value (Text.stripSuffix suffix value)
+    firstColumn name rows =
+      [ Text.strip (Text.pack (innerText (flattenTree cell)))
+      | TagBranch "tr" _ cells <- rows
+      , (tag, cell) <- take 1 [(tag, content) | TagBranch tag _ content <- cells]
+      , tag == name
+      ]

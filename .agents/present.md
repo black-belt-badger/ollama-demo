@@ -11,8 +11,8 @@ including the bounded AAPL exchange, model residency and streaming checks.
 The [Chat walkthrough](../docs/user/chat-walkthrough.md) explains the
 package boundaries and exposed Demo modules. The shipped
 [workflow capability table](../docs/user/workflows.md) records the effects
-and evidence for each registry entry. Offline Hspec compares its identifiers
-with the registry and CLI listing.
+and evidence for each registry entry. Offline Hspec compares the identifiers
+in its rendered Workflow column with the registry and CLI listing.
 
 Residency requires an explicit opt-in and an empty initial running inventory.
 The CLI checks runner backing for native inference and runner embedding,

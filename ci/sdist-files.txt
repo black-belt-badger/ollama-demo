@@ -6,6 +6,7 @@ app/Main.hs
 ci/CheckDocLinks.hs
 ci/check-doc-links.sh
 ci/sdist-files.txt
+ci/support/Markdown.hs
 ci/test-doc-links.sh
 ci/verify.sh
 docs/README.md
