@@ -46,8 +46,9 @@ empty environment.
 
 The [workflow drift example](../test/Demo/RunnerSpec.hs) compares every
 identifier in the built CLI's `list`, the registry and the shipped
-[capability table](user/workflows.md). It fails on missing, extra or
-duplicate identifiers. Run it from the package root with
+[capability table](user/workflows.md). It fails if the table's delimiter is
+invalid or has a different column count from the header, or if identifiers
+are missing, extra or duplicated. Run it from the package root with
 `stack test --rerun-tests --test-arguments='--match "keeps workflow identifiers"'`.
 
 Hosted CI runs the full verifier on the exact PR head and proposed merge

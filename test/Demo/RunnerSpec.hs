@@ -27,16 +27,41 @@ spec = describe "workflow selection" $ do
     registry `shouldBe` nub registry
     listed `shouldBe` registry
     guide <- ByteString.readFile "docs/user/workflows.md"
-    tableIdentifiers (decodeUtf8 guide) `shouldMatchList` map (\name -> "`" <> name <> "`") registry
+    case tableIdentifiers (decodeUtf8 guide) of
+      Left problem -> expectationFailure problem
+      Right identifiers -> identifiers `shouldMatchList` map (\name -> "`" <> name <> "`") registry
+  it "rejects a capability table whose delimiter has the wrong number of columns" $ do
+    let guide delimiter = Text.unlines
+          [ "| Workflow | Target |"
+          , delimiter
+          , "| `chat` | Local |"
+          ]
+        problem = Left "The capability table header and delimiter have different column counts"
+    tableIdentifiers (guide "| --- |") `shouldBe` problem
+    tableIdentifiers (guide "| --- | --- | --- |") `shouldBe` problem
+  it "rejects a capability table with a malformed delimiter cell" $ do
+    let guide = Text.unlines
+          [ "| Workflow | Target |"
+          , "| --- | - - |"
+          , "| `chat` | Local |"
+          ]
+    tableIdentifiers guide `shouldBe` Left "The capability table has an invalid delimiter"
+  it "rejects an over-indented capability table delimiter" $ do
+    let guide = Text.unlines
+          [ "| Workflow | Target |"
+          , "    | --- | --- |"
+          , "| `chat` | Local |"
+          ]
+    tableIdentifiers guide `shouldBe` Left "The capability table has an invalid delimiter"
   it "includes indented rows and retains duplicate identifiers from the capability table" $ do
     let guide = Text.unlines
           [ "| Workflow | Target |"
-          , "| --- | --- |"
+          , "| :--- | ---: |"
           , "| `chat` | Local, Cloud |"
           , " | `chat` | Local, Cloud |"
           , "  | `embeddings` | Local |"
           ]
-    tableIdentifiers guide `shouldBe` ["`chat`", "`chat`", "`embeddings`"]
+    tableIdentifiers guide `shouldBe` Right ["`chat`", "`chat`", "`embeddings`"]
   it "retains an appended duplicate identifier from a row without an opening pipe" $ do
     let guide = Text.unlines
           [ "| Workflow | Target |"
@@ -44,7 +69,7 @@ spec = describe "workflow selection" $ do
           , "| `disconnect` | Local |"
           , "`disconnect` | Local |"
           ]
-    tableIdentifiers guide `shouldBe` ["`disconnect`", "`disconnect`"]
+    tableIdentifiers guide `shouldBe` Right ["`disconnect`", "`disconnect`"]
   it "includes an extra identifier from a row without an opening pipe" $ do
     let guide = Text.unlines
           [ "| Workflow | Target |"
@@ -55,7 +80,7 @@ spec = describe "workflow selection" $ do
           , "| Unrelated table | Target |"
           , "| --- | --- |"
           ]
-    tableIdentifiers guide `shouldBe` ["`disconnect`", "`fixture-extra`"]
+    tableIdentifiers guide `shouldBe` Right ["`disconnect`", "`fixture-extra`"]
   it "continues through a single-cell row without any pipes" $ do
     let guide = Text.unlines
           [ "| Workflow | Target |"
@@ -64,7 +89,7 @@ spec = describe "workflow selection" $ do
           , "`chat`"
           , "| `disconnect` | Local |"
           ]
-    tableIdentifiers guide `shouldBe` ["`chat`", "`chat`", "`disconnect`"]
+    tableIdentifiers guide `shouldBe` Right ["`chat`", "`chat`", "`disconnect`"]
   it "fails an explicitly incompatible workflow without executing it" $ do
     runSelection quiet cases localSettings (Named "hosted") unexpected
       `shouldReturn` [Fail "incompatible with this target"]
@@ -135,13 +160,27 @@ spec = describe "workflow selection" $ do
     workflow name targets required key explicit =
       Workflow name targets "" (const required) key explicit (\_ _ -> action name)
 
-tableIdentifiers :: Text.Text -> [Text.Text]
-tableIdentifiers guide = map firstCell rows
+tableIdentifiers :: Text.Text -> Either String [Text.Text]
+tableIdentifiers guide =
+  case dropWhile (not . isHeader) (Text.lines guide) of
+    header : delimiter : body
+      | length (cells header) /= length (cells delimiter) ->
+          Left "The capability table header and delimiter have different column counts"
+      | not (tableIndent delimiter && all delimiterCell (cells delimiter)) ->
+          Left "The capability table has an invalid delimiter"
+      -- The guide separates its capability table from the next block with a blank line.
+      | otherwise -> Right (map firstCell (takeWhile (not . Text.null . Text.strip) body))
+    _ -> Left "The capability table header or delimiter is missing"
   where
-    normalizedLines = map (Text.dropWhile (\c -> c == ' ' || c == '\t')) (Text.lines guide)
-    table = dropWhile (not . Text.isPrefixOf "| Workflow |") normalizedLines
-    -- The guide separates its capability table from the next block with a blank line.
-    rows = takeWhile (not . Text.null . Text.strip) (drop 2 table)
-    firstCell row = Text.strip (Text.takeWhile (/= '|') cells)
+    isHeader line = tableIndent line && "| Workflow |" `Text.isPrefixOf` dropIndent line
+    tableIndent line = Text.length indent <= 3 && Text.all (== ' ') indent
       where
-        cells = fromMaybe row (Text.stripPrefix "|" row)
+        indent = Text.takeWhile (\c -> c == ' ' || c == '\t') line
+    dropIndent = Text.dropWhile (\c -> c == ' ' || c == '\t')
+    cells = map Text.strip . Text.splitOn "|" . dropSuffix "|" . dropPrefix "|" . Text.strip
+    delimiterCell cell = not (Text.null dashes) && Text.all (== '-') dashes
+      where
+        dashes = dropSuffix ":" (dropPrefix ":" cell)
+    firstCell = Text.strip . Text.takeWhile (/= '|') . dropPrefix "|" . dropIndent
+    dropPrefix prefix value = fromMaybe value (Text.stripPrefix prefix value)
+    dropSuffix suffix value = fromMaybe value (Text.stripSuffix suffix value)
