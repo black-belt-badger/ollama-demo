@@ -14,10 +14,9 @@
   Check runner backing before native inference and runner embeddings.
   Text embeddings were verified with local Ollama using `all-minilm`.
   Direct Ollama Cloud embeddings remain unverified.
-- Pin the release API and Client revisions and document the six exposed Demo
-  modules.
 - Refresh the release pins and the Stack certificate dependency set.
 - Ship the CLI-first Chat walkthrough and workflow capability table. Use
   the integrated API and Client guide commits in the development lock.
-- Repair dangling instance-method anchors when preparing release Haddock
-  and check links across the generated Demo documentation.
+- Support the installed CLI and move the six workflow modules into a private
+  sublibrary shared by the executable and tests. Generate release Haddock
+  for the CLI and check its documentation and source links.

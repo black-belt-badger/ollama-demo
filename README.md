@@ -1,7 +1,8 @@
 # ollama-demo
 
-Run integration checks against a real Ollama server through the public Haskell
-Ollama API and Client libraries.
+Use the installed `ollama-demo` command to run integration checks against an
+Ollama server. The executable uses the public Haskell Ollama API and Client
+libraries.
 
 - Choose [Ollama API][api] to prepare request bytes and interpret reply bytes
   with your own transport.
@@ -11,10 +12,12 @@ Ollama API and Client libraries.
   [Chat walkthrough](docs/user/chat-walkthrough.md) follows one request
   across all three packages and covers checkout and installed commands.
 
+Use the executable on PATH.
+
 ```bash
-stack run ollama-demo -- list
-stack run ollama-demo -- run readiness
-stack run ollama-demo -- run structured --model qwen3:0.6b
+ollama-demo list
+ollama-demo run readiness
+ollama-demo run structured --model qwen3:0.6b
 ```
 
 See the [user instructions](docs/user/README.md) for local and Cloud runs,
@@ -30,5 +33,5 @@ Direct Ollama Cloud embeddings remain unverified.
 MIT licensed. Marek Dudek directed the project. OpenAI Codex wrote the initial
 implementation.
 
-[api]: https://github.com/black-belt-badger/ollama-api/blob/0e9f2cc1b613c1b806aa20c5392ccca761a56210/docs/user/public-api-guide.md
-[client]: https://github.com/black-belt-badger/ollama-client/blob/9aec7c9626ae745797270f5bf19ae5e08d2cb678/docs/user/public-client-guide.md
+[api]: https://github.com/black-belt-badger/ollama-api/blob/04071035e1507f3568d776a8a88eb8ca30dff714/docs/user/public-api-guide.md
+[client]: https://github.com/black-belt-badger/ollama-client/blob/f04752b38fce45ad5f0b64bf877ca040028452ec/docs/user/public-client-guide.md

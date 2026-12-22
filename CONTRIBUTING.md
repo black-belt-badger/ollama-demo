@@ -11,6 +11,9 @@ Keep argument parsing and terminal output in [app](app/) and workflow
 assertions in [src](src/). Keep each workflow's prepared operations and
 assertions together. Use the public Ollama Client API for live calls and
 deterministic Hspec fixtures for checkout tests.
+The six workflow modules belong to the private `demo-workflows` sublibrary.
+The executable and Hspec suite share it through their Cabal dependencies.
+Keep application examples on the public API and Client libraries.
 
 ## Local verification
 

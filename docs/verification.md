@@ -88,39 +88,57 @@ in both verification modes. Omit `EXPECTED_SHA` to verify the working tree.
 The evidence records the checked-out revision in `revision.txt` and each
 archive digest in its `sha256.txt`.
 
-### Library documentation
+### Executable documentation
 
-Build Haddock from the extracted Cabal source distribution. For release
-documentation, use the Hackage layout so links to dependency documentation
-use Hackage package paths.
+Build from the extracted Cabal source distribution with the matching API
+and Client packages available. Select the executable in Hackage mode.
 
 ```bash
-cabal haddock --haddock-for-hackage lib:ollama-demo
+cabal haddock --offline --disable-documentation --haddock-for-hackage ollama-demo:exe:ollama-demo
 mkdir prepared-docs
 tar -xzf /path/to/ollama-demo-0.1.0.0-docs.tar.gz -C prepared-docs
-bash ci/check-doc-links.sh --repair-haddock prepared-docs/ollama-demo-0.1.0.0-docs
 bash ci/check-doc-links.sh --check-haddock prepared-docs/ollama-demo-0.1.0.0-docs
-tar --format=ustar -czf prepared-docs/ollama-demo-0.1.0.0-docs.tar.gz \
-  -C prepared-docs ollama-demo-0.1.0.0-docs
 ```
 
-Use the prepared archive for release review. Haddock 2.31 can generate
-method links with missing anchors in derived instances. The preparation
-step adds an anchor within each affected instance and checks the rendered
-pages and their local file and fragment links. Review the coverage report
-for all six exposed `Demo.*` modules. When generating sibling documentation
-with local Haddock interfaces, check emitted API and Client destinations
-against the corresponding package pages and anchors as well.
+The bundle contains the packaged README and walkthrough and the
+`ollama-demo/Main.html` executable page, index and linked source.
+The checker verifies local HTML destinations and fragments, the Main page's
+Contents link to the corresponding Hackage package page, and the absence
+of private `Demo.*` pages. Verify the package page and dependency
+documentation links on the staged site. For implementation details use
+the [developer architecture guide](developer/architecture/README.md) and
+the source in the checkout or source distribution.
+
+### Downstream CLI and import checks
+
+Run the [external consumer check](../ci/check-consumer.sh) with the three
+extracted source distributions and an installed executable named
+`ollama-demo`. Use a supported GHC and a cached Cabal index on the
+verification host.
+
+```bash
+bash ci/check-consumer.sh /path/to/unpacked/ollama-demo-0.1.0.0 \
+  /path/to/unpacked/ollama-api-0.1.3.0 /path/to/unpacked/ollama-client-0.1.0.0 \
+  /path/to/bin/ollama-demo
+```
+
+The check builds a separate Cabal package using `base` and `process`,
+runs its [catalogue caller](../ci/consumer/Main.hs) with the installed CLI
+on PATH, and compares all 28 entries with direct CLI output. It then
+checks each private import independently and asks Cabal to reject both
+the old main-library dependency and an explicit dependency on
+`ollama-demo:demo-workflows`.
 
 ### Replacement archive rehearsal
 
 The [development plan](../stack.yaml) and [lock](../stack.yaml.lock) pin
-API [`0e9f2cc`](https://github.com/black-belt-badger/ollama-api/commit/0e9f2cc1b613c1b806aa20c5392ccca761a56210)
-and Client [`9aec7c9`](https://github.com/black-belt-badger/ollama-client/commit/9aec7c9626ae745797270f5bf19ae5e08d2cb678).
+API [`0407103`](https://github.com/black-belt-badger/ollama-api/commit/04071035e1507f3568d776a8a88eb8ca30dff714)
+and Client [`f04752b`](https://github.com/black-belt-badger/ollama-client/commit/f04752b38fce45ad5f0b64bf877ca040028452ec).
 Demo resolves both libraries directly at these revisions. The Stack plan
 uses `crypton-x509-1.11.1`, `crypton-x509-validation-1.11.0`,
 `crypton-x509-store-1.10.2`, `crypton-x509-system-1.10.2` and `tls-2.6.5`.
-These are the integrated reader-guide revisions. The older replacement
+These revisions include the integrated reader guides and archive verifier
+changes. The older replacement
 archive receipts below identify their own inputs. Recheck hosted CI for
 the final Demo revision on both compiler jobs.
 

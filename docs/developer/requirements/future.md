@@ -20,8 +20,8 @@ and [coverage](../coverage.md) for the implemented scenarios.
   for gaps. Assert stable properties such as typed structured output, schema
   conformance and stream completion.
 - Lead integration users to the CLI and application authors to the API and
-  Client manuals. Record a maintainer decision on support for direct Demo
-  imports before treating the current exposures as a compatibility promise.
+  Client manuals. The installed CLI is Demo's supported interface under
+  [Demo #62](https://github.com/black-belt-badger/ollama-demo/issues/62).
 - Keep shared selection, prerequisite checks and reporting in a small runner.
   Keep each workflow's Client calls and assertions together.
 

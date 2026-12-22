@@ -1,5 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
 
+-- | Run integration checks against an Ollama server with the installed
+-- @ollama-demo@ command. Start with @ollama-demo list@ to see the workflows
+-- and @ollama-demo run --help@ for targets, model inputs and opt-ins.
 module Main (main) where
 
 import Control.Exception (AsyncException(UserInterrupt), catch, throwIO, try)
@@ -29,6 +32,7 @@ data Connection = Connection
   , idleSeconds :: Int
   }
 
+-- | Parse a command, then list workflows or run the selected checks.
 main :: IO ()
 main = do
   hSetBuffering stdout LineBuffering

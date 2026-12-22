@@ -9,7 +9,9 @@ including the bounded AAPL exchange, model residency and streaming checks.
 [User instructions](../docs/user/README.md) · [Coverage](../docs/developer/coverage.md)
 
 The [Chat walkthrough](../docs/user/chat-walkthrough.md) explains the
-package boundaries and exposed Demo modules. The shipped
+package boundaries and installed CLI. Demo #62 makes all six workflow modules
+private to the package. The executable and tests share the `demo-workflows`
+sublibrary. The shipped
 [workflow capability table](../docs/user/workflows.md) records the effects
 and evidence for each registry entry. Offline Hspec compares the identifiers
 in its rendered Workflow column with the registry and CLI listing.

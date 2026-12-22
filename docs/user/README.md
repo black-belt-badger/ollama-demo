@@ -4,14 +4,14 @@ New to the three Haskell packages? Start with the
 [Chat walkthrough](chat-walkthrough.md) for checkout and installed commands
 and an explanation of how API, Client and Demo fit together.
 
-Use Stack 3.11.1 from the checkout. The first build may download the locked
-compiler and Haskell dependencies. The executable verifies real Ollama
+Follow the [installation steps](chat-walkthrough.md#install-and-run-the-cli)
+to put `ollama-demo` on PATH. The executable verifies real Ollama
 installations and reports `PASS`, `FAIL` or `SKIP` for each selected workflow.
 
 ```bash
-stack run ollama-demo -- --help
-stack run ollama-demo -- list
-stack run ollama-demo -- run --help
+ollama-demo --help
+ollama-demo list
+ollama-demo run --help
 ```
 
 Use the [workflow table](workflows.md) to choose inputs and opt-ins and see
@@ -46,7 +46,7 @@ fails before inference. Use the Cloud target and its cost opt-in to test hosted 
 ollama pull qwen3:0.6b
 ollama pull all-minilm:latest
 ollama pull tev1:latest
-stack run ollama-demo -- run all --target local \
+ollama-demo run all --target local \
   --model qwen3:0.6b --thinking-model qwen3:0.6b \
   --tool-model qwen3:0.6b --embed-model all-minilm:latest \
   --decision-model tev1:latest --runner ggml
@@ -79,7 +79,7 @@ per-call deadlines in seconds.
 For a scratch copy/create/delete check on a test server, for example:
 
 ```bash
-stack run ollama-demo -- run scratch-models --target local \
+ollama-demo run scratch-models --target local \
   --endpoint http://127.0.0.1:18434 --model qwen3:0.6b --allow-mutations
 ```
 
@@ -92,8 +92,8 @@ They can consume quota or incur charges. Use models from the provider
 catalogue and set separate model flags when capabilities differ.
 
 ```bash
-stack run ollama-demo -- run catalogue --target cloud
-stack run ollama-demo -- run chat --target cloud \
+ollama-demo run catalogue --target cloud
+ollama-demo run chat --target cloud \
   --model gpt-oss:20b --allow-cloud-cost
 ```
 

@@ -13,9 +13,11 @@ options and prerequisites.
 
 ## Inside the executable
 
-`Main` parses arguments, configures the Client and prints outcomes.
-`Demo.Workflows` registers workflows and `Demo.Runner.runSelection` checks
-eligibility before dispatching them. `Demo.Inference` supplies inputs,
+[`Main`](../../../app/Main.hs) parses arguments, configures the Client and
+prints outcomes. The executable and Hspec suite both depend on the private
+`demo-workflows` sublibrary. [`Demo.Workflows`](../../../src/Demo/Workflows.hs)
+registers workflows and [`Demo.Runner`](../../../src/Demo/Runner.hs) checks
+eligibility before dispatch. [`Demo.Inference`](../../../src/Demo/Inference.hs) supplies inputs,
 collects stream output and asserts workflow-specific results. The Client
 executes requests and manages streaming callbacks. The API supplies typed
 contracts and pairs each prepared request with its response decoder.
@@ -24,12 +26,14 @@ contracts and pairs each prepared request with its response decoder.
 
 [Editable component diagram](components.puml)
 
-See the pinned [Ollama Client architecture](https://github.com/black-belt-badger/ollama-client/blob/9aec7c9626ae745797270f5bf19ae5e08d2cb678/docs/developer/architecture/README.md)
-and [Ollama API architecture](https://github.com/black-belt-badger/ollama-api/blob/0e9f2cc1b613c1b806aa20c5392ccca761a56210/docs/developer/architecture/README.md)
+See the pinned [Ollama Client architecture](https://github.com/black-belt-badger/ollama-client/blob/f04752b38fce45ad5f0b64bf877ca040028452ec/docs/developer/architecture/README.md)
+and [Ollama API architecture](https://github.com/black-belt-badger/ollama-api/blob/04071035e1507f3568d776a8a88eb8ca30dff714/docs/developer/architecture/README.md)
 for library internals. The [coverage table](../coverage.md) maps registered
 workflows to their targets and prepared operations. Model discovery and scratch
-cleanup belong to Demo.Models. Demo.Services checks embeddings, decisions,
-web and account replies. Demo.Exchange handles the bounded tool conversation.
+cleanup belong to [`Demo.Models`](../../../src/Demo/Models.hs).
+[`Demo.Services`](../../../src/Demo/Services.hs) checks embeddings, decisions,
+web and account replies. [`Demo.Exchange`](../../../src/Demo/Exchange.hs)
+handles the bounded tool conversation.
 The [release verifier](../../verification.md#source-distribution-verification)
 checks the committed source, archive contents and installed CLI.
 
