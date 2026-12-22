@@ -10,7 +10,9 @@ synopsis:       Command-line integration checks for Ollama
 description:    Exercise local and cloud Ollama workflows through the Haskell Ollama Client,
                 including inference, model lifecycle, streaming and tool calling. List
                 workflows and their prerequisites, or run checks against a selected server
-                and report passes, failures and skips.
+                and report passes, failures and skips. The README and shipped Chat
+                walkthrough explain how the CLI uses the two libraries. The exposed Demo
+                workflow modules support the CLI and its integration examples.
 category:       AI, Testing
 homepage:       https://github.com/black-belt-badger/ollama-demo#readme
 bug-reports:    https://github.com/black-belt-badger/ollama-demo/issues

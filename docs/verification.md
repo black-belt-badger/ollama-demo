@@ -115,14 +115,14 @@ against the corresponding package pages and anchors as well.
 ### Replacement archive rehearsal
 
 The [development plan](../stack.yaml) and [lock](../stack.yaml.lock) pin
-API [`9b4e5e9`](https://github.com/black-belt-badger/ollama-api/commit/9b4e5e97fd412a509f220952497641b76fb0780c)
-and Client [`37f4b3f`](https://github.com/black-belt-badger/ollama-client/commit/37f4b3f90179550fa3cfc456a542f21f8149a479).
+API [`0e9f2cc`](https://github.com/black-belt-badger/ollama-api/commit/0e9f2cc1b613c1b806aa20c5392ccca761a56210)
+and Client [`9aec7c9`](https://github.com/black-belt-badger/ollama-client/commit/9aec7c9626ae745797270f5bf19ae5e08d2cb678).
 Demo resolves both libraries directly at these revisions. The Stack plan
 uses `crypton-x509-1.11.1`, `crypton-x509-validation-1.11.0`,
 `crypton-x509-store-1.10.2`, `crypton-x509-system-1.10.2` and `tls-2.6.5`.
-The fixed commits were staged from local mirrors. Check GitHub reachability
-and hosted CI on both compiler jobs after publication of the commits.
-[Demo #56](https://github.com/black-belt-badger/ollama-demo/issues/56)
+These are the integrated reader-guide revisions. The older replacement
+archive receipts below identify their own inputs. Recheck hosted CI for
+the final Demo revision on both compiler jobs.
 
 To rehearse the replacement set, generate the Cabal source distributions
 from the three selected sources and record their SHA-256 digests. In a

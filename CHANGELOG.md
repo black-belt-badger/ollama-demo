@@ -17,5 +17,7 @@
 - Pin the release API and Client revisions and document the six exposed Demo
   modules.
 - Refresh the release pins and the Stack certificate dependency set.
+- Ship the CLI-first Chat walkthrough and workflow capability table. Use
+  the integrated API and Client guide commits in the development lock.
 - Repair dangling instance-method anchors when preparing release Haddock
   and check links across the generated Demo documentation.

@@ -13,12 +13,15 @@ GHC 9.10.3 and dependencies from the [locked plan](../../stack.yaml).
 The following commands need no Ollama server, models or credentials.
 
 ```bash
+stack run ollama-demo -- --help
+stack run ollama-demo -- run --help
 stack run ollama-demo -- list
 stack run ollama-demo -- run chat
 ```
 
-The list includes a line starting with `chat [local; cloud,`. The second
-command prints `FAIL chat: missing or invalid --model`, followed by
+Top-level help describes `list` and `run`. Run help shows the model,
+target and opt-in flags. The list includes a line starting with
+`chat [local; cloud,`. Running `chat` without `--model` prints `FAIL chat: missing or invalid --model`, followed by
 `Summary: 0 passed, 1 failed, 0 skipped`, and exits with status 1 before
 making an HTTP request.
 
@@ -103,9 +106,11 @@ that the workflow passed with the recorded local model and server.
 ## Exposed Demo modules
 
 The [Cabal descriptor](../../ollama-demo.cabal) exposes these modules.
-Use API and Client for application code. The Demo modules serve readers of
-the integration example and contributors or embedders working with Demo's
-workflow checks.
+Use API and Client to build Haskell applications. Demo's documented entry
+point is the CLI. The modules serve readers of the integration example and
+contributors working with the workflow checks. Embedders can import them
+today. The maintainer still needs to decide whether to support those imports
+at first publication.
 
 | Module | Intended audience and purpose |
 | --- | --- |
@@ -123,9 +128,9 @@ setting the first release's compatibility baseline.
 
 [api]: https://github.com/black-belt-badger/ollama-api/blob/0e9f2cc1b613c1b806aa20c5392ccca761a56210/docs/user/public-api-guide.md
 [client]: https://github.com/black-belt-badger/ollama-client/blob/9aec7c9626ae745797270f5bf19ae5e08d2cb678/docs/user/public-client-guide.md
-[contracts]: https://github.com/black-belt-badger/ollama-api/blob/9b4e5e97fd412a509f220952497641b76fb0780c/src/Ollama/Native/Contracts.hs
-[operations]: https://github.com/black-belt-badger/ollama-api/blob/9b4e5e97fd412a509f220952497641b76fb0780c/src/Ollama/Native/Operations.hs
-[runtime]: https://github.com/black-belt-badger/ollama-client/blob/37f4b3f90179550fa3cfc456a542f21f8149a479/src/Ollama/Native/Client/Runtime.hs
+[contracts]: https://github.com/black-belt-badger/ollama-api/blob/0e9f2cc1b613c1b806aa20c5392ccca761a56210/src/Ollama/Native/Contracts.hs
+[operations]: https://github.com/black-belt-badger/ollama-api/blob/0e9f2cc1b613c1b806aa20c5392ccca761a56210/src/Ollama/Native/Operations.hs
+[runtime]: https://github.com/black-belt-badger/ollama-client/blob/9aec7c9626ae745797270f5bf19ae5e08d2cb678/src/Ollama/Native/Client/Runtime.hs
 [main]: ../../app/Main.hs
 [workflows]: ../../src/Demo/Workflows.hs
 [runner]: ../../src/Demo/Runner.hs
