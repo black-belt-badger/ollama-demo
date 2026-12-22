@@ -3,16 +3,18 @@
 module Demo.RunnerSpec (spec) where
 
 import Control.Monad.Except (runExceptT)
+import qualified Data.ByteString.Char8 as ByteString
 import Data.IORef (modifyIORef', newIORef, readIORef)
 import Data.List (isPrefixOf, nub)
 import Data.Maybe (listToMaybe)
 import qualified Data.Text as Text
+import Data.Text.Encoding (encodeUtf8)
 import Demo.Fixture (localSettings)
 import Demo.Runner
 import Demo.Workflows (workflows)
-import Markdown (readGfmTags)
+import Markdown (readGfmTableTags)
 import System.Exit (ExitCode(..))
-import System.IO (hClose, hPutStr)
+import System.IO (hClose)
 import System.IO.Temp (withSystemTempFile)
 import System.Process (readProcessWithExitCode)
 import Test.Hspec
@@ -29,30 +31,34 @@ spec = describe "workflow selection" $ do
         listed = map (Text.takeWhile (/= ' ')) (Text.lines (Text.pack listing))
     registry `shouldBe` nub registry
     listed `shouldBe` registry
-    result <- tableIdentifiers "docs/user/workflows.md"
+    result <- tableIdentifiers workflowGuide
     case result of
-      Left problem -> expectationFailure ("docs/user/workflows.md: " ++ problem)
+      Left problem -> expectationFailure (workflowGuide ++ ": " ++ problem)
       Right identifiers -> identifiers `shouldMatchList` listed
+  it "includes an extra single-cell row appended to the shipped capability table" $
+    checkAppendedIdentifier "fixture-extra"
+  it "includes a duplicate single-cell row appended to the shipped capability table" $
+    checkAppendedIdentifier "chat"
   it "rejects malformed, misaligned and over-indented delimiters" $
     mapM_ (\delimiter -> fixtureIdentifiers [heading, delimiter, chat] `shouldReturn` missing)
       ["| --- |", "| --- | --- | --- |", "| --- | - - |", "    | --- | --- |"]
   it "rejects a capability table inside a fenced example" $
     fixtureIdentifiers (["```markdown"] ++ table [chat] ++ ["```"]) `shouldReturn` missing
-  it "rejects a capability table attached to the preceding paragraph" $ do
+  it "recognizes a capability table after prose with or without a blank line" $ do
     fixtureIdentifiers (["See the workflow capabilities below.", ""] ++ table [chat])
       `shouldReturn` Right ["chat"]
     fixtureIdentifiers (["See the workflow capabilities below."] ++ table [chat])
-      `shouldReturn` missing
+      `shouldReturn` Right ["chat"]
   it "rejects a table whose escaped header pipe prevents rendering" $
     fixtureIdentifiers ["| Workflow | Target \\| Effects |", "| --- | --- | --- |",
                         "| `chat` | Local | Reads a reply |"] `shouldReturn` missing
   it "requires a single rendered capability table" $
     fixtureIdentifiers (table [chat] ++ [""] ++ table [disconnect])
       `shouldReturn` Left "Found more than one rendered table with Workflow as its first column"
-  it "detects a workflow shifted out of its column by four spaces of indentation" $ do
+  it "excludes an indented code block from the rendered table" $ do
     fixtureIdentifiers (table [chat, disconnect]) `shouldReturn` Right ["chat", "disconnect"]
     fixtureIdentifiers (table [chat, "    " ++ disconnect])
-      `shouldReturn` Left "Workflow table body row 2 has no usable first cell"
+      `shouldReturn` Right ["chat"]
   it "includes indented rows and retains duplicate identifiers from the capability table" $ do
     fixtureIdentifiers [heading, "| :--- | ---: |", chat, " " ++ chat, "  " ++ disconnect]
       `shouldReturn` Right ["chat", "chat", "disconnect"]
@@ -60,8 +66,8 @@ spec = describe "workflow selection" $ do
     fixtureIdentifiers (table [disconnect, "`disconnect` | Local |", "`fixture-extra` | Local |"]
       ++ ["", "| Unrelated table | Target |", rule, chat])
       `shouldReturn` Right ["disconnect", "disconnect", "fixture-extra"]
-  it "excludes prose after a table even when it contains workflow identifiers" $
-    fixtureIdentifiers (table [chat, "`chat`", disconnect]) `shouldReturn` Right ["chat"]
+  it "excludes prose with workflow identifiers separated from the table by a blank line" $
+    fixtureIdentifiers (table [chat] ++ ["", "`chat`", disconnect]) `shouldReturn` Right ["chat"]
   it "includes row headers in the Workflow column, preserving extra and duplicate identifiers" $ do
     fixtureIdentifiers (htmlTable [chatCell, rowHeader "disconnect"])
       `shouldReturn` Right ["chat", "disconnect"]
@@ -205,16 +211,34 @@ spec = describe "workflow selection" $ do
     workflow name targets required key explicit =
       Workflow name targets "" (const required) key explicit (\_ _ -> action name)
 
+workflowGuide :: FilePath
+workflowGuide = "docs/user/workflows.md"
+
+checkAppendedIdentifier :: Text.Text -> Expectation
+checkAppendedIdentifier identifier = do
+  guide <- ByteString.readFile workflowGuide
+  let (prefix, finalRows) = break (ByteString.isPrefixOf "| `disconnect` |") (ByteString.lines guide)
+  case finalRows of
+    finalRow : rest -> do
+      let addedRow = encodeUtf8 ("`" <> identifier <> "`")
+          mutated = ByteString.unlines (prefix ++ [finalRow, addedRow] ++ rest)
+          expected = map workflowName workflows ++ [identifier]
+      fixtureGuideIdentifiers mutated `shouldReturn` Right expected
+    [] -> expectationFailure ("Could not find the disconnect row in " ++ workflowGuide)
+
 fixtureIdentifiers :: [String] -> IO (Either String [Text.Text])
-fixtureIdentifiers guide =
+fixtureIdentifiers = fixtureGuideIdentifiers . encodeUtf8 . Text.pack . unlines
+
+fixtureGuideIdentifiers :: ByteString.ByteString -> IO (Either String [Text.Text])
+fixtureGuideIdentifiers guide =
   withSystemTempFile "demo-workflows.md" $ \path handle -> do
-    hPutStr handle (unlines guide)
+    ByteString.hPutStr handle guide
     hClose handle
     tableIdentifiers path
 
 tableIdentifiers :: FilePath -> IO (Either String [Text.Text])
 tableIdentifiers path = do
-  tags <- readGfmTags path
+  tags <- readGfmTableTags path
   let tables = [ sections
                | TagBranch "table" _ sections <- universeTree (tagTree (closeTableTags tags))
                , TagBranch "thead" _ header <- sections
@@ -250,7 +274,7 @@ tableIdentifiers path = do
       Just (_, name) | not (Text.null name) -> Right name
       _ -> Left ("Workflow table body row " ++ show rowNumber ++ " has no usable first cell")
 
--- Pandoc preserves raw HTML, and TagSoup's tree needs explicit end tags.
+-- TagSoup's tree needs explicit end tags for raw HTML tables.
 -- A new section, row or cell closes siblings at its level and their children.
 -- A nested table starts a new scope and leaves its enclosing cell open.
 closeTableTags :: [Tag String] -> [Tag String]

@@ -1,4 +1,4 @@
-module Markdown (readGfmTags) where
+module Markdown (readMarkdownTags, readGfmTableTags) where
 
 import Control.Monad (unless)
 import System.Exit (ExitCode(..))
@@ -7,16 +7,27 @@ import System.Process (CreateProcess(std_out), StdStream(CreatePipe), proc,
                        waitForProcess, withCreateProcess)
 import Text.HTML.TagSoup (Tag, canonicalizeTags, parseTags)
 
--- Use the same rendered document for link and capability table checks.
-readGfmTags :: FilePath -> IO [Tag String]
-readGfmTags path =
-  withCreateProcess pandoc $ \_ output _ process -> do
-    handle <- maybe (ioError (userError "Pandoc stdout pipe is missing")) pure output
+-- Pandoc supplies the generated heading IDs used by the link checker.
+readMarkdownTags :: FilePath -> IO [Tag String]
+readMarkdownTags = renderTags "pandoc" ["--from=gfm", "--to=html"]
+
+-- Preserve raw HTML tables for inspection. TagSoup reads the output as data.
+readGfmTableTags :: FilePath -> IO [Tag String]
+readGfmTableTags = renderTags "cmark-gfm"
+  [ "--to", "html", "--unsafe", "--extension", "table"
+  , "--extension", "strikethrough", "--extension", "autolink"
+  , "--extension", "tagfilter", "--extension", "tasklist"
+  ]
+
+renderTags :: String -> [String] -> FilePath -> IO [Tag String]
+renderTags renderer options path =
+  withCreateProcess command $ \_ output _ process -> do
+    handle <- maybe (ioError (userError (renderer ++ " stdout pipe is missing"))) pure output
     hSetEncoding handle utf8
     html <- hGetContents' handle
     status <- waitForProcess process
     unless (status == ExitSuccess) $
-      ioError (userError ("Pandoc failed to render " ++ path ++ ": " ++ show status))
+      ioError (userError (renderer ++ " failed to render " ++ path ++ ": " ++ show status))
     pure (canonicalizeTags (parseTags html))
   where
-    pandoc = (proc "pandoc" ["--from=gfm", "--to=html", path]) { std_out = CreatePipe }
+    command = (proc renderer (options ++ [path])) { std_out = CreatePipe }

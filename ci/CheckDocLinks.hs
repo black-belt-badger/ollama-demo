@@ -10,7 +10,7 @@ import qualified Data.Set as Set
 import qualified Data.Text as Text
 import qualified Data.Text.IO as Text
 import GHC.IO.Encoding (setLocaleEncoding, utf8)
-import Markdown (readGfmTags)
+import Markdown (readMarkdownTags)
 import Network.URI (URI(..), escapeURIString, isAllowedInURI, parseURIReference, unEscapeString)
 import System.Directory (canonicalizePath, doesDirectoryExist, doesFileExist, doesPathExist,
                          getCurrentDirectory, listDirectory)
@@ -127,7 +127,7 @@ linkAttributes _ = []
 -- and keeps apparent links inside fenced or inline examples as text.
 readTags :: FilePath -> IO [Tag String]
 readTags path = case extension path of
-  ".md" -> readGfmTags path
+  ".md" -> readMarkdownTags path
   ".svg" -> parseTags <$> readFile path
   _ -> parseHTML <$> readFile path
   where parseHTML = canonicalizeTags . parseTags

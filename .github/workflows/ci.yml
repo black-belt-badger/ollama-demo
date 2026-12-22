@@ -68,8 +68,8 @@ jobs:
           gzip -dc "$archive" > "$HOME/.local/bin/hpack"
           chmod 755 "$HOME/.local/bin/hpack"
           printf '%s\n' "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - name: Install Pandoc
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pandoc
+      - name: Install Markdown renderers
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmark-gfm pandoc
       - name: Verify the clean revision gate
         run: bash ci/test-revision-gate.sh
       - name: Cache compiled Stack dependencies

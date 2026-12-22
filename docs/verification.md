@@ -15,7 +15,7 @@ pass and forwards the verifier options after `--verify`.
 
 ### Source distribution verification
 
-Use Bash, the usual GNU command-line tools, Pandoc,
+Use Bash, the usual GNU command-line tools, `cmark-gfm`, Pandoc,
 Cabal 3.16.1.0, Stack 3.11.1 and standalone Hpack 0.39.6 on `PATH`.
 The default locked Stack plan uses
 GHC 9.10.3 and LTS 24.67. The CI jobs use GHC 9.10.2 and 9.10.3. To use
@@ -46,9 +46,12 @@ empty environment.
 
 The [workflow drift example](../test/Demo/RunnerSpec.hs) compares every
 identifier in the built CLI's `list`, the registry and the shipped
-[capability table](user/workflows.md). It uses the link checker's Pandoc
-GFM renderer and requires exactly one rendered table with a first column
-titled Workflow. The capability table must use unspanned cells so each
+[capability table](user/workflows.md). It runs `cmark-gfm` with the table
+extension and requires exactly one rendered table with a first column
+titled Workflow. A single-cell line immediately after a row continues
+the table, so leave a blank line before following prose.
+See [GFM table example 202](https://github.github.com/gfm/#example-202).
+The capability table must use unspanned cells so each
 row's first cell is in the Workflow column. The check rejects
 `rowspan` and `colspan` attributes and compares the identifiers,
 including duplicate entries. Run it from the package root with
