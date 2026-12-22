@@ -7,8 +7,10 @@ The table gives the inputs, effects and evidence behind each listed workflow.
 ## Select a workflow
 
 - **Local** is the default target and uses the configured Ollama server.
-  Start a compatible server and install a locally backed model for each
-  model flag. Local inference can load a runner and use CPU, GPU and memory.
+  Start a compatible server. For workflows that use an installed model,
+  prepare a locally backed model with the required capability. `pull` can
+  install a new tag with `--pull-model`. Local inference can load a runner
+  and use CPU, GPU and memory.
   See the [local setup and deadlines](README.md#local-ollama).
 - **Cloud** means `--target cloud`, direct to Ollama Cloud. **Key** means
   `OLLAMA_API_KEY` for the Cloud account. **Cost** means `--allow-cloud-cost`

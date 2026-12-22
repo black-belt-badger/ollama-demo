@@ -3,10 +3,11 @@
 module Demo.RunnerSpec (spec) where
 
 import Control.Monad.Except (runExceptT)
+import qualified Data.ByteString as ByteString
 import Data.IORef (modifyIORef', newIORef, readIORef)
 import Data.List (isPrefixOf, nub)
 import qualified Data.Text as Text
-import qualified Data.Text.IO as Text
+import Data.Text.Encoding (decodeUtf8)
 import Demo.Fixture (localSettings)
 import Demo.Runner
 import Demo.Workflows (workflows)
@@ -24,11 +25,17 @@ spec = describe "workflow selection" $ do
         listed = map (Text.takeWhile (/= ' ')) (Text.lines (Text.pack listing))
     registry `shouldBe` nub registry
     listed `shouldBe` registry
-    guide <- Text.readFile "docs/user/workflows.md"
-    let table = dropWhile (not . Text.isPrefixOf "| Workflow |") (Text.lines guide)
-        rows = takeWhile (Text.isPrefixOf "|") (drop 2 table)
-        firstCell = Text.strip . Text.takeWhile (/= '|') . Text.drop 1
-    map firstCell rows `shouldMatchList` map (\name -> "`" <> name <> "`") registry
+    guide <- ByteString.readFile "docs/user/workflows.md"
+    tableIdentifiers (decodeUtf8 guide) `shouldMatchList` map (\name -> "`" <> name <> "`") registry
+  it "includes indented rows and retains duplicate identifiers from the capability table" $ do
+    let guide = Text.unlines
+          [ "| Workflow | Target |"
+          , "| --- | --- |"
+          , "| `chat` | Local, Cloud |"
+          , " | `chat` | Local, Cloud |"
+          , "  | `embeddings` | Local |"
+          ]
+    tableIdentifiers guide `shouldBe` ["`chat`", "`chat`", "`embeddings`"]
   it "fails an explicitly incompatible workflow without executing it" $ do
     runSelection quiet cases localSettings (Named "hosted") unexpected
       `shouldReturn` [Fail "incompatible with this target"]
@@ -98,3 +105,11 @@ spec = describe "workflow selection" $ do
       ]
     workflow name targets required key explicit =
       Workflow name targets "" (const required) key explicit (\_ _ -> action name)
+
+tableIdentifiers :: Text.Text -> [Text.Text]
+tableIdentifiers guide = map firstCell rows
+  where
+    normalizedLines = map (Text.dropWhile (\c -> c == ' ' || c == '\t')) (Text.lines guide)
+    table = dropWhile (not . Text.isPrefixOf "| Workflow |") normalizedLines
+    rows = takeWhile (Text.isPrefixOf "|") (drop 2 table)
+    firstCell = Text.strip . Text.takeWhile (/= '|') . Text.drop 1
