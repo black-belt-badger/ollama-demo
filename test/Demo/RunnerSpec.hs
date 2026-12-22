@@ -69,6 +69,15 @@ spec = describe "workflow selection" $ do
       `shouldReturn` Right ["chat", "fixture-extra"]
     fixtureIdentifiers (htmlTable [chatCell, rowHeader "chat"])
       `shouldReturn` Right ["chat", "chat"]
+  it "includes an extra identifier in an implicit body before an explicit tbody" $
+    fixtureIdentifiers (htmlTableSections (rowHeader "fixture-extra" : explicitBody [chatCell]))
+      `shouldReturn` Right ["fixture-extra", "chat"]
+  it "includes a duplicate identifier in an implicit body after an explicit tbody" $
+    fixtureIdentifiers (htmlTableSections (explicitBody [chatCell] ++ [rowHeader "chat"]))
+      `shouldReturn` Right ["chat", "chat"]
+  it "reads a table with only implicit body rows and excludes its footer" $
+    fixtureIdentifiers (htmlTableSections [chatCell, "<tfoot>" ++ rowHeader "total" ++ "</tfoot>"])
+      `shouldReturn` Right ["chat"]
   it "rejects a body row with a missing or blank Workflow cell" $
     mapM_ (\row -> fixtureIdentifiers (htmlTable [chatCell, row]) `shouldReturn`
       Left "Workflow table body row 2 has no usable first cell")
@@ -134,9 +143,11 @@ spec = describe "workflow selection" $ do
     chat = "| `chat` | Local |"
     disconnect = "| `disconnect` | Local |"
     table rows = heading : rule : rows
-    htmlTable rows =
-      ["<table>", "<thead><tr><th>Workflow</th><th>Target</th></tr></thead>", "<tbody>"]
-      ++ rows ++ ["</tbody>", "</table>"]
+    htmlTable = htmlTableSections . explicitBody
+    explicitBody rows = "<tbody>" : rows ++ ["</tbody>"]
+    htmlTableSections sections =
+      ["<table>", "<thead><tr><th>Workflow</th><th>Target</th></tr></thead>"]
+      ++ sections ++ ["</table>"]
     chatCell = "<tr><td><code>chat</code></td><td>Local</td></tr>"
     rowHeader name = "<tr><th scope=\"row\"><code>" ++ name ++ "</code></th><td>Local</td></tr>"
     missing = Left "No rendered table has Workflow as its first column"
@@ -172,10 +183,14 @@ tableIdentifiers path = do
   pure $ case tables of
     [] -> Left "No rendered table has Workflow as its first column"
     [sections] ->
-      let rows = concat [tableRows body | TagBranch "tbody" _ body <- sections]
+      let rows = concatMap bodyRows sections
       in sequence (zipWith workflowIdentifier [1 :: Int ..] rows)
     _ -> Left "Found more than one rendered table with Workflow as its first column"
   where
+    -- HTML renderers put direct table rows in an implicit tbody.
+    bodyRows (TagBranch "tr" _ cells) = [cells]
+    bodyRows (TagBranch "tbody" _ body) = tableRows body
+    bodyRows _ = []
     tableRows section = [cells | TagBranch "tr" _ cells <- section]
     firstCell cells = listToMaybe
       [ (tag, Text.strip (Text.pack (innerText (flattenTree content))))
