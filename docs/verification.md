@@ -138,8 +138,8 @@ the old main-library dependency and an explicit dependency on
 ### Replacement archive rehearsal
 
 The [development plan](../stack.yaml) and [lock](../stack.yaml.lock) pin
-API [`444d0ea`](https://github.com/black-belt-badger/ollama-api/commit/444d0eaa0ebc7ccc7e1ac2a856636743a1817797)
-and Client [`5edb86d`](https://github.com/black-belt-badger/ollama-client/commit/5edb86d8d272cdf19d2508658ba8fc916d0193ba).
+API [`fb718db`](https://github.com/black-belt-badger/ollama-api/commit/fb718dbacd25f9a1ae3507c7bc15da5aafd61962)
+and Client [`5ae4cdf`](https://github.com/black-belt-badger/ollama-client/commit/5ae4cdf13c9db6b8bcf633b700b58c2f6c2d4728).
 Demo resolves both libraries directly at these revisions. The Stack plan
 uses `crypton-x509-1.11.1`, `crypton-x509-validation-1.11.0`,
 `crypton-x509-store-1.10.2`, `crypton-x509-system-1.10.2` and `tls-2.6.5`.

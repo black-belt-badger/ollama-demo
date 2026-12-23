@@ -95,7 +95,7 @@ control with the same credential returned HTTP 200. This is the
 [exchange]: ../../test/Demo/ExchangeSpec.hs
 [services]: ../../test/Demo/ServicesSpec.hs
 [runner]: ../../test/Demo/RunnerSpec.hs
-[client]: https://github.com/black-belt-badger/ollama-client/blob/5edb86d8d272cdf19d2508658ba8fc916d0193ba/test/InventoryCases.hs
+[client]: https://github.com/black-belt-badger/ollama-client/blob/5ae4cdf13c9db6b8bcf633b700b58c2f6c2d4728/test/InventoryCases.hs
 [local]: https://github.com/black-belt-badger/ollama-demo/issues/55#issuecomment-7649056028
 [cloud]: https://github.com/black-belt-badger/ollama-demo/issues/55#issuecomment-7649071644
 [earlier-local]: https://github.com/black-belt-badger/ollama-demo/issues/49#issuecomment-7634435147

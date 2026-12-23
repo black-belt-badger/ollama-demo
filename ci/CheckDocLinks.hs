@@ -69,7 +69,7 @@ checkMarkdownPages :: FilePath -> [FilePath] -> IO ()
 checkMarkdownPages root pages = do
   checks <- forM pages $ \page -> do
     tags <- readTags (root </> page)
-    mapM (checkLink root page) (pageTargets linkAttributes tags)
+    mapM (checkMarkdownLink root page) (pageTargets linkAttributes tags)
   unless (and (concat checks)) exitFailure
 
 checkHaddock :: FilePath -> IO ()
@@ -187,6 +187,17 @@ readTags path = case extension path of
 
 extension :: FilePath -> String
 extension = map toLower . takeExtension
+
+readmeBase :: String
+readmeBase = "https://github.com/black-belt-badger/ollama-demo/blob/3bc9c459cac0369983e4ae047e0bd2fba296c93c/"
+
+checkMarkdownLink :: FilePath -> FilePath -> String -> IO Bool
+checkMarkdownLink root "README.md" target
+  | Just path <- stripPrefix readmeBase target = checkLink root "README.md" path
+  | Just link <- parseURIReference (escapeURIString isAllowedInURI target)
+  , null (uriScheme link), not (null (uriPath link)) =
+      die ("Relative file link on Hackage: " ++ target)
+checkMarkdownLink root doc target = checkLink root doc target
 
 checkLink :: FilePath -> FilePath -> String -> IO Bool
 checkLink root doc target = case parseURIReference (escapeURIString isAllowedInURI target) of
