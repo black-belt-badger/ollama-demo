@@ -23,6 +23,7 @@ verbatim:
   cabal-version: 3.0
 extra-source-files:
   - ci/CheckDocLinks.hs
+  - ci/build-hackage-docs.sh
   - ci/check-doc-links.sh
   - ci/test-doc-links.sh
 # Cabal copies these link destinations alongside the guides in the Haddock bundle.

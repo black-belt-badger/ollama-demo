@@ -72,7 +72,13 @@ printf 'Documentation link fixtures passed.\n'
 haddock="$fixture/ollama-demo-0.1.0.0-docs"
 component="$haddock/ollama-demo"
 mkdir -p -- "$component/src" "$haddock/docs/user" "$haddock/app"
-touch "$component/doc-index.html" "$haddock/app/Main.hs"
+mkdir -p -- "$haddock/src/Demo"
+touch "$haddock/app/Main.hs" "$haddock/src/Demo/"{Exchange,Inference,Models,Runner,Services,Workflows}.hs
+printf '<a href="Paths_ollama_demo.html#v:getBinDir">getBinDir</a>\n' > "$component/doc-index.html"
+printf '<a id="v:getBinDir" href="src/Paths_ollama_demo.html#getBinDir">Source</a>\n' > "$component/Paths_ollama_demo.html"
+paths="$component/src/Paths_ollama_demo.html"
+printf '<a id="getBinDir"></a>\n' > "$paths"
+printf '<span class="hs-string">&quot;/usr/local/%s&quot;</span>\n' bin lib lib share libexec etc >> "$paths"
 printf '[Walkthrough](docs/user/chat-walkthrough.md#follow-the-source)\n' > "$haddock/README.md"
 cat > "$haddock/docs/user/chat-walkthrough.md" <<'MD'
 # Follow the source
@@ -99,6 +105,10 @@ reject_haddock() {
   fi
 }
 
+cp -- "$paths" original-paths
+sed 's@/usr/local/bin@/build/private/bin@' original-paths > "$paths"
+reject_haddock "machine-local path in documentation"
+cp -- original-paths "$paths"
 cp -- "$page" original-haddock
 sed 's@/package/ollama-demo-0.1.0.0@/package/wrong-package@' original-haddock > "$page"
 reject_haddock "missing Contents link"
@@ -107,7 +117,17 @@ printf '<p id="missing">Wrong source anchor</p>\n' > "$component/src/Main.html"
 reject_haddock "missing heading for src/Main.html#main"
 printf '<p id="main">Source for main</p>\n' > "$component/src/Main.html"
 printf '<a href="file:///tmp/Prelude.html">Machine-local link</a>\n' >> "$page"
-reject_haddock "machine-local Haddock link"
+reject_haddock "machine-local path in documentation"
+cp -- original-haddock "$page"
+printf '<span>/ho</span><span>me/fixture/data</span>\n' >> "$page"
+reject_haddock "machine-local path in documentation"
+printf 'scratch: /var/tmp/fixture-prefix' > "$component/data.bin"
+cp -- original-haddock "$page"
+reject_haddock "data.bin: machine-local path in documentation"
+printf 'URI: FILE:///opt/fixture/index' > "$component/data.bin"
+reject_haddock "data.bin: machine-local path in documentation"
+printf 'generic "file://" scheme and https://example.test/home/index' > "$component/data.bin"
+"$checker" --check-haddock "$haddock"
 cp -- original-haddock "$page"
 mv -- "$haddock/app/Main.hs" "$fixture/Main.hs"
 reject_haddock "chat-walkthrough.md: missing package link target ../../app/Main.hs"

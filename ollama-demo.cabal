@@ -27,6 +27,7 @@ tested-with:
     GHC == 9.10.2, GHC == 9.10.3
 extra-source-files:
     ci/CheckDocLinks.hs
+    ci/build-hackage-docs.sh
     ci/check-doc-links.sh
     ci/test-doc-links.sh
 extra-doc-files:
