@@ -71,8 +71,14 @@ printf 'Documentation link fixtures passed.\n'
 
 haddock="$fixture/ollama-demo-0.1.0.0-docs"
 component="$haddock/ollama-demo"
-mkdir -p -- "$component/src" "$haddock/docs/user"
-touch "$haddock/README.md" "$haddock/docs/user/chat-walkthrough.md" "$component/doc-index.html"
+mkdir -p -- "$component/src" "$haddock/docs/user" "$haddock/app"
+touch "$component/doc-index.html" "$haddock/app/Main.hs"
+printf '[Walkthrough](docs/user/chat-walkthrough.md#follow-the-source)\n' > "$haddock/README.md"
+cat > "$haddock/docs/user/chat-walkthrough.md" <<'MD'
+# Follow the source
+
+See the [CLI entry point](../../app/Main.hs).
+MD
 page="$component/Main.html"
 cat > "$page" <<'HTML'
 <a href="/package/ollama-demo-0.1.0.0">Contents</a>
@@ -103,6 +109,9 @@ printf '<p id="main">Source for main</p>\n' > "$component/src/Main.html"
 printf '<a href="file:///tmp/Prelude.html">Machine-local link</a>\n' >> "$page"
 reject_haddock "machine-local Haddock link"
 cp -- original-haddock "$page"
+mv -- "$haddock/app/Main.hs" "$fixture/Main.hs"
+reject_haddock "chat-walkthrough.md: missing package link target ../../app/Main.hs"
+mv -- "$fixture/Main.hs" "$haddock/app/Main.hs"
 touch "$component/src/Demo-Runner.html"
 reject_haddock "Unexpected private workflow page"
 printf 'Haddock link fixtures passed.\n'

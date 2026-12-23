@@ -26,20 +26,18 @@ build-type:     Simple
 tested-with:
     GHC == 9.10.2, GHC == 9.10.3
 extra-source-files:
-    package.yaml
-    stack.yaml
-    stack.yaml.lock
-    ci/verify.sh
     ci/CheckDocLinks.hs
-    ci/check-consumer.sh
-    ci/consumer/Main.hs
     ci/check-doc-links.sh
     ci/test-doc-links.sh
-    ci/sdist-files.txt
 extra-doc-files:
     README.md
     CHANGELOG.md
     CONTRIBUTING.md
+    app/Main.hs
+    ci/check-consumer.sh
+    ci/consumer/Main.hs
+    ci/sdist-files.txt
+    ci/verify.sh
     docs/README.md
     docs/developer/architecture/README.md
     docs/developer/architecture/components.puml
@@ -54,6 +52,21 @@ extra-doc-files:
     docs/user/chat-walkthrough.md
     docs/user/workflows.md
     docs/verification.md
+    package.yaml
+    src/Demo/Exchange.hs
+    src/Demo/Inference.hs
+    src/Demo/Models.hs
+    src/Demo/Runner.hs
+    src/Demo/Services.hs
+    src/Demo/Workflows.hs
+    stack.yaml
+    stack.yaml.lock
+    test/Demo/ExchangeSpec.hs
+    test/Demo/Fixture.hs
+    test/Demo/InferenceSpec.hs
+    test/Demo/ModelsSpec.hs
+    test/Demo/RunnerSpec.hs
+    test/Demo/ServicesSpec.hs
 
 source-repository head
   type: git
