@@ -52,6 +52,14 @@ ollama-demo run all --target local \
   --decision-model tev1:latest --runner ggml
 ```
 
+A cold `tev1:latest` run timed out waiting for response headers during rehearsal.
+The named retry below passed. The 480-second setting records that run and
+does not guarantee a response time.
+
+```bash
+ollama-demo run decision --decision-model tev1:latest --timeout 600 --headers-timeout 480 --idle-timeout 480
+```
+
 These example models occupy roughly 5 GB of disk before the server allocates
 runtime memory. Choose a smaller subset by naming individual workflows if
 storage or memory is limited. The `tool-loop` uses an in-process AAPL
@@ -74,7 +82,7 @@ per-call deadlines in seconds.
 | `--allow-mutations` | Enables `pull`, `scratch-models` and `blobs`. Supply `--pull-model` for a registry download. Pull checks terminal success and tag presence after each mode. Scratch checks create random temporary tags and attempt to delete them. On Ctrl-C, the CLI waits for any in-flight scratch mutation to finish or reach its deadline, then attempts cleanup within the configured per-call timeouts before exiting. Cleanup errors identify the affected tag, including when a mutation may commit after the cleanup read. The digest-verified blob upload retains a small blob. Use a disposable store if you need to avoid leaving changes on the server. |
 | `--allow-push` | Enables `push` in single and streaming modes. Supply `--push-model` for an installed tag in a registry namespace you can write to. Both modes can publish or overwrite the remote tag. |
 | `--allow-server-account` | Lets the configured server use its own signed-in account for usage, balance, and account details. Web routes also require `--allow-cloud-cost`. |
-| `--allow-server-account --allow-account-changes` | Enables a **named** `signout` or `disconnect` run on a disposable signed-in server. Supply the encoded `--disconnect-key` for `disconnect`. Both routes can end the signed-in session. An all-workflows run always skips them. |
+| `--allow-server-account --allow-account-changes` | Enables a **named** `signout` or `disconnect` run on a disposable signed-in server. Supply the encoded `--disconnect-key` for `disconnect`. The deprecated disconnect route requires the path segment but ignores its value and signs out the configured server’s own session. An all-workflows run always skips them. |
 
 For a scratch copy/create/delete check on a test server, for example:
 

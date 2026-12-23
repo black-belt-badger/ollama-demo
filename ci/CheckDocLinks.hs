@@ -26,7 +26,38 @@ main = do
   case args of
     [] -> checkMarkdown
     ["--check-haddock", directory] -> checkHaddock directory
+    ["--prepare-haddock", directory] -> do
+      repairSourceAnchors (directory </> "ollama-demo" </> "src")
+      checkHaddock directory
     _ -> die "Usage: check-doc-links [--check-haddock DIR]"
+
+-- Haddock assigns a type and its same-named constructor the same source
+-- fragment. Keep existing inbound links on the declaration and retarget
+-- the constructor's own link. Preserve all unrelated markup byte for byte.
+repairSourceAnchors :: FilePath -> IO ()
+repairSourceAnchors directory = do
+  pages <- listDirectory directory
+  forM_ pages $ \file -> when (takeExtension file == ".html") $ do
+    let path = directory </> file
+    original <- Bytes.readFile path
+    let repaired = Bytes.concat (rewrite file Set.empty original)
+    when (original /= repaired) (Bytes.writeFile path repaired)
+  where
+    marker = "<span id=\""
+    rewrite file seen input =
+      case Bytes.breakSubstring marker input of
+        (before, rest) | Bytes.null rest -> [before]
+        (before, rest) ->
+          let (key, suffix) = Bytes.break (== '"') (Bytes.drop (Bytes.length marker) rest)
+              link = "\"><span class=\"annot\"><a href=\"" <> Bytes.pack file <> "#"
+              (target, after)
+                | Set.member key seen = (key <> "-constructor", redirect link key suffix)
+                | otherwise = (key, suffix)
+          in before : marker : target : rewrite file (Set.insert key seen) after
+    redirect link key suffix =
+      case Bytes.stripPrefix (link <> key <> "\"") suffix of
+        Just trailing -> link <> key <> "-constructor\"" <> trailing
+        Nothing -> suffix
 
 checkMarkdown :: IO ()
 checkMarkdown = do

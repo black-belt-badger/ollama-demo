@@ -42,7 +42,7 @@ workflows =
   , web "web-fetch" "account with web access; optional --fetch-url" Services.webFetch
   , local "recommendations" "configured server supporting model recommendations" Services.recommend
   , accountChange "signout" "disposable signed-in server session" Services.signout
-  , accountChange "disconnect" "disposable signed-in server session; --disconnect-key" Services.disconnect
+  , accountChange "disconnect" "deprecated sign-out alias; server ignores --disconnect-key and signs out its own disposable session" Services.disconnect
   ]
 
 type Scenario = Settings -> Client.Client -> Check Text

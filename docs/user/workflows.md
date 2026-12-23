@@ -67,7 +67,7 @@ replacement-archive receipts below.
 | `web-fetch` | Local, Cloud | Account and Cost locally, Key and Cost on Cloud. Optional `--fetch-url` | Sends URL to provider and requires nonblank fetched content | Client: configured-server proxy and direct Cloud request and reply | [Cloud][cloud]. Local skipped: signed-in server and cost opt-in needed |
 | `recommendations` | Local | Server supporting experimental model recommendations | Reads a typed list, which can be empty | Models: continues to a passing recommendation check after scratch failure. Client: typed entries | [Local][local] |
 | `signout` | Local | Explicit selection, disposable Account and `--allow-account-changes` | Ends the server session and checks acknowledgement | Client: signed-in route and acknowledged reply. [Runner][runner]: explicit-selection exclusion | Skipped locally: disposable session and explicit selection needed |
-| `disconnect` | Local | Explicit selection, disposable Account, `--allow-account-changes` and encoded `--disconnect-key` | Disconnects the specified key and can end the session | Client: encoded key path and acknowledged reply. Runner: explicit-selection exclusion | Skipped locally: disposable session and key, plus explicit selection needed |
+| `disconnect` | Local | Explicit selection, disposable Account, `--allow-account-changes` and encoded `--disconnect-key` | Deprecated sign-out alias. The server ignores the path value and signs out its own session | Client: encoded key path and acknowledged reply. Runner: explicit-selection exclusion | Skipped locally: disposable session and key, plus explicit selection needed |
 
 ## Live evidence and release wording
 

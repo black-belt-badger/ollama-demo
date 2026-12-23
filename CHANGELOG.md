@@ -2,6 +2,10 @@
 
 ## 0.1.0.0
 
+- The local decision rehearsal timed out before headers and passed on a
+  separate retry with a 480-second header deadline. See the [guide](docs/user/README.md).
+- The deprecated disconnect alias signs out the configured server’s own session.
+
 - Add the integration CLI with workflow listing, local and Cloud targets, and
   pass, fail and skip summaries.
 - Cover inference, tools, streaming, model lifecycle, and service operations.

@@ -58,7 +58,7 @@ data Settings = Settings
   , pullModel :: Maybe Text     -- ^ Source selector for Pull.
   , pushModel :: Maybe Text     -- ^ Registry selector for Push.
   , runnerName :: Maybe Text    -- ^ Runner selector for native inference, embedding or Pull.
-  , disconnectKey :: Maybe Text -- ^ Account key identifier for the disconnect check.
+  , disconnectKey :: Maybe Text -- ^ Required path segment ignored by the sign-out alias.
   , searchQuery :: Text         -- ^ Query submitted to web search.
   , fetchUrl :: Text            -- ^ URL submitted to web fetch.
   , turnLimit :: Int            -- ^ Maximum Chat turns in the tool exchange.

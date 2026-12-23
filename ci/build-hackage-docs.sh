@@ -26,6 +26,8 @@ if (( ${#archives[@]} != 1 )); then
 fi
 name=${archives[0]##*/}
 tar -xzf "${archives[0]}" -C "$work"
-bash "$root/ci/check-doc-links.sh" --check-haddock "$work/${name%.tar.gz}"
-mv -- "${archives[0]}" "$output/$name"
+bash "$root/ci/check-doc-links.sh" --prepare-haddock "$work/${name%.tar.gz}"
+tar --format=ustar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
+  --mode=u=rwX,go=rX -czf "$work/$name" -C "$work" "${name%.tar.gz}"
+mv -- "$work/$name" "$output/$name"
 sha256sum -- "$output/$name"

@@ -111,14 +111,14 @@ signout _ client = do
   single client "POST /api/signout" prepareSignout
   pure "server confirmed sign-out"
 
--- | Disconnect the specified key from the configured server's session and
--- require acknowledgement.
+-- | Exercise the deprecated sign-out alias. The server ignores the required
+-- path segment and signs out its own session.
 disconnect :: Settings -> Client.Client -> Check Text
 disconnect settings client = do
   key <- need "missing --disconnect-key" (disconnectKey settings)
   operation <- input "invalid encoded --disconnect-key" (prepareDisconnect key)
   single client "DELETE /api/user/keys/{key}" operation
-  pure "server confirmed disconnect"
+  pure "server acknowledged the sign-out alias"
 
 -- | Check the selected target's web search using the configured query and
 -- require usable data in each returned hit.
