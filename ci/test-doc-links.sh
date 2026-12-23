@@ -84,7 +84,7 @@ printf '<a id="v:getBinDir" href="src/Paths_ollama_demo.html#getBinDir">Source</
 paths="$component/src/Paths_ollama_demo.html"
 printf '<a id="getBinDir"></a>\n' > "$paths"
 printf '<span class="hs-string">&quot;/usr/local/%s&quot;</span>\n' bin lib lib share libexec etc >> "$paths"
-printf '[Walkthrough](https://github.com/black-belt-badger/ollama-demo/blob/64a30e1bbf060de5c67357787ed9e50058cf4ebf/docs/user/chat-walkthrough.md#follow-the-source)\n' > "$haddock/README.md"
+printf '[Walkthrough](https://github.com/black-belt-badger/ollama-demo/blob/3bc9c459cac0369983e4ae047e0bd2fba296c93c/docs/user/chat-walkthrough.md#follow-the-source)\n' > "$haddock/README.md"
 cat > "$haddock/docs/user/chat-walkthrough.md" <<'MD'
 # Follow the source
 

@@ -189,7 +189,7 @@ extension :: FilePath -> String
 extension = map toLower . takeExtension
 
 readmeBase :: String
-readmeBase = "https://github.com/black-belt-badger/ollama-demo/blob/64a30e1bbf060de5c67357787ed9e50058cf4ebf/"
+readmeBase = "https://github.com/black-belt-badger/ollama-demo/blob/3bc9c459cac0369983e4ae047e0bd2fba296c93c/"
 
 checkMarkdownLink :: FilePath -> FilePath -> String -> IO Bool
 checkMarkdownLink root "README.md" target
