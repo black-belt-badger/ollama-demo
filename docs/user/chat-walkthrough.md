@@ -22,6 +22,25 @@ stack install ollama-demo --local-bin-path "$PWD/.stack-work/guide-bin"
 export PATH="$PWD/.stack-work/guide-bin:$PATH"
 ```
 
+To install from candidate source archives before publication, use GHC 9.10.3
+and cabal-install 3.16.1.0. In a fresh directory outside other Cabal projects,
+place the three matching archives together and run:
+
+```bash
+cat > cabal.project <<'EOF'
+packages: ollama-api-0.1.3.0.tar.gz
+          ollama-client-0.1.0.0.tar.gz
+          ollama-demo-0.1.0.0.tar.gz
+EOF
+mkdir -p bin
+cabal install exe:ollama-demo --install-method=copy --installdir="$PWD/bin"
+export PATH="$PWD/bin:$PATH"
+```
+
+Cabal may need a package index and downloads for the other dependencies.
+Record the source revisions and hashes of the three archives so the same
+candidate can be tested again.
+
 The following commands need no Ollama server, models or credentials.
 
 ```bash

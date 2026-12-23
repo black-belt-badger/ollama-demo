@@ -102,9 +102,10 @@ bash ci/check-doc-links.sh --check-haddock prepared-docs/ollama-demo-0.1.0.0-doc
 
 The bundle contains the packaged README and walkthrough and the
 `ollama-demo/Main.html` executable page, index and linked source.
-The checker verifies local HTML destinations and fragments, the Main page's
-Contents link to the corresponding Hackage package page, and the absence
-of private `Demo.*` pages. Verify the package page and dependency
+The checker verifies local HTML and Markdown destinations and fragments,
+including the source files linked by the guides. It also checks the Main
+page's Contents link to the corresponding Hackage package page and the
+absence of private `Demo.*` Haddock pages. Verify the package page and dependency
 documentation links on the staged site. For implementation details use
 the [developer architecture guide](developer/architecture/README.md) and
 the source in the checkout or source distribution.

@@ -31,12 +31,14 @@ checkMarkdown :: IO ()
 checkMarkdown = do
   root <- getCurrentDirectory >>= canonicalizePath
   files <- lines <$> readFile "ci/sdist-files.txt"
-  checks <- forM (filter ((== ".md") . takeExtension) files) $ \doc -> do
-    tags <- readTags (root </> doc)
-    let targets = [target | TagOpen tag attrs <- tags, key <- linkAttributes tag
-                          , Just target <- [lookup key attrs]]
-    and <$> mapM (checkLink root doc) targets
-  if and checks then pure () else exitFailure
+  checkMarkdownPages root (filter ((== ".md") . extension) files)
+
+checkMarkdownPages :: FilePath -> [FilePath] -> IO ()
+checkMarkdownPages root pages = do
+  checks <- forM pages $ \page -> do
+    tags <- readTags (root </> page)
+    mapM (checkLink root page) (pageTargets linkAttributes tags)
+  unless (and (concat checks)) exitFailure
 
 checkHaddock :: FilePath -> IO ()
 checkHaddock directory = do
@@ -54,19 +56,20 @@ checkHaddock directory = do
          ("src/Main.html#main", "main source"), ("doc-index.html", "Index")] $ \(target, label) ->
     unless (any (linksTo target) mainTags) $
       die (mainPage ++ ": missing " ++ label ++ " link to " ++ target)
-  pages <- htmlPages root ""
+  pages <- pagesWithExtension ".html" root ""
   forM_ pages $ \page ->
     when ("Demo-" `isPrefixOf` takeFileName page) $
       die ("Unexpected private workflow page: " ++ page)
   checks <- forM pages $ \page -> do
     tags <- readTags (root </> page)
-    let targets = Set.fromList
-          [target | TagOpen tag attrs <- tags, key <- haddockAttributes tag
-                  , Just target <- [lookup key attrs]]
+    let targets = Set.fromList (pageTargets haddockAttributes tags)
     and <$> mapM (checkHaddockLink root page) (Set.toList targets)
   unless (and checks) exitFailure
+  markdown <- pagesWithExtension ".md" root ""
+  checkMarkdownPages root markdown
   putStrLn ("Verified file and fragment links in " ++ show (length pages) ++
             " Haddock pages for the ollama-demo executable.")
+  putStrLn ("Verified links in " ++ show (length markdown) ++ " bundled Markdown files.")
   where
     linksTo target (TagOpen "a" attrs) = lookup "href" attrs == Just target
     linksTo _ _ = False
@@ -80,13 +83,18 @@ checkHaddock directory = do
           hPutStrLn stderr (page ++ ": machine-local Haddock link " ++ target) >> pure False
       | otherwise = checkLink root page target
 
-htmlPages :: FilePath -> FilePath -> IO [FilePath]
-htmlPages root directory = do
+pagesWithExtension :: String -> FilePath -> FilePath -> IO [FilePath]
+pagesWithExtension suffix root directory = do
   entries <- listDirectory (root </> directory)
   fmap concat $ forM entries $ \entry -> do
     let path = directory </> entry
     isDirectory <- doesDirectoryExist (root </> path)
-    if isDirectory then htmlPages root path else pure [path | extension path == ".html"]
+    if isDirectory then pagesWithExtension suffix root path else pure [path | extension path == suffix]
+
+pageTargets :: (String -> [String]) -> [Tag String] -> [String]
+pageTargets attributes tags =
+  [ target | TagOpen tag attrs <- tags, key <- attributes tag
+           , Just target <- [lookup key attrs] ]
 
 linkAttributes :: String -> [String]
 linkAttributes "a" = ["href"]

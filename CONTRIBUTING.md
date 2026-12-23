@@ -25,7 +25,7 @@ without an Ollama service, model, GPU or credentials.
 The [verification guide](docs/verification.md) covers the quick patch check,
 source distribution checks and the terminal walkthrough. Edit
 [package.yaml](package.yaml) before regenerating
-[ollama-demo.cabal](ollama-demo.cabal) with Stack's bundled Hpack.
+`ollama-demo.cabal` with Stack's bundled Hpack.
 The verifier uses Hpack 0.39.6 on `PATH` to compare a fresh descriptor with the
 tracked one. Review generated Cabal, [Stack lock](stack.yaml.lock) and
 [source inventory](ci/sdist-files.txt) changes alongside their source changes.

@@ -22,20 +22,19 @@ verbatim:
   # Declare the sublibrary's visibility and the test suite's CLI build tool.
   cabal-version: 3.0
 extra-source-files:
-  - package.yaml
-  - stack.yaml
-  - stack.yaml.lock
-  - ci/verify.sh
   - ci/CheckDocLinks.hs
-  - ci/check-consumer.sh
-  - ci/consumer/Main.hs
   - ci/check-doc-links.sh
   - ci/test-doc-links.sh
-  - ci/sdist-files.txt
+# Cabal copies these link destinations alongside the guides in the Haddock bundle.
 extra-doc-files:
   - README.md
   - CHANGELOG.md
   - CONTRIBUTING.md
+  - app/Main.hs
+  - ci/check-consumer.sh
+  - ci/consumer/Main.hs
+  - ci/sdist-files.txt
+  - ci/verify.sh
   - docs/README.md
   - docs/developer/architecture/README.md
   - docs/developer/architecture/components.puml
@@ -50,6 +49,11 @@ extra-doc-files:
   - docs/user/chat-walkthrough.md
   - docs/user/workflows.md
   - docs/verification.md
+  - package.yaml
+  - src/Demo/*.hs
+  - stack.yaml
+  - stack.yaml.lock
+  - test/Demo/*.hs
 ghc-options: [-Wall, -Wcompat]
 dependencies: [base >= 4.20 && < 4.21]
 internal-libraries:
