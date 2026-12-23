@@ -67,7 +67,7 @@ replacement-archive receipts below.
 | `web-fetch` | Local, Cloud | Account and Cost locally, Key and Cost on Cloud. Optional `--fetch-url` | Sends URL to provider and requires nonblank fetched content | Client: configured-server proxy and direct Cloud request and reply | [Cloud][cloud]. Local skipped: signed-in server and cost opt-in needed |
 | `recommendations` | Local | Server supporting experimental model recommendations | Reads a typed list, which can be empty | Models: continues to a passing recommendation check after scratch failure. Client: typed entries | [Local][local] |
 | `signout` | Local | Explicit selection, disposable Account and `--allow-account-changes` | Ends the server session and checks acknowledgement | Client: signed-in route and acknowledged reply. [Runner][runner]: explicit-selection exclusion | Skipped locally: disposable session and explicit selection needed |
-| `disconnect` | Local | Explicit selection, disposable Account, `--allow-account-changes` and encoded `--disconnect-key` | Disconnects the specified key and can end the session | Client: encoded key path and acknowledged reply. Runner: explicit-selection exclusion | Skipped locally: disposable session and key, plus explicit selection needed |
+| `disconnect` | Local | Explicit selection, disposable Account, `--allow-account-changes` and encoded `--disconnect-key` | Deprecated sign-out alias. The server ignores the path value and signs out its own session | Client: encoded key path and acknowledged reply. Runner: explicit-selection exclusion | Skipped locally: disposable session and key, plus explicit selection needed |
 
 ## Live evidence and release wording
 
@@ -95,7 +95,7 @@ control with the same credential returned HTTP 200. This is the
 [exchange]: ../../test/Demo/ExchangeSpec.hs
 [services]: ../../test/Demo/ServicesSpec.hs
 [runner]: ../../test/Demo/RunnerSpec.hs
-[client]: https://github.com/black-belt-badger/ollama-client/blob/dfb7ff59337d4e5525a2b6903ca7f44e9265e850/test/InventoryCases.hs
+[client]: https://github.com/black-belt-badger/ollama-client/blob/5edb86d8d272cdf19d2508658ba8fc916d0193ba/test/InventoryCases.hs
 [local]: https://github.com/black-belt-badger/ollama-demo/issues/55#issuecomment-7649056028
 [cloud]: https://github.com/black-belt-badger/ollama-demo/issues/55#issuecomment-7649071644
 [earlier-local]: https://github.com/black-belt-badger/ollama-demo/issues/49#issuecomment-7634435147

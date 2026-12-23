@@ -33,5 +33,5 @@ Direct Ollama Cloud embeddings remain unverified.
 MIT licensed. Marek Dudek directed the project. OpenAI Codex wrote the initial
 implementation.
 
-[api]: https://github.com/black-belt-badger/ollama-api/blob/6056917da24d94d4749ff9635f45e086951e7006/docs/user/public-api-guide.md
-[client]: https://github.com/black-belt-badger/ollama-client/blob/dfb7ff59337d4e5525a2b6903ca7f44e9265e850/docs/user/public-client-guide.md
+[api]: https://github.com/black-belt-badger/ollama-api/blob/444d0eaa0ebc7ccc7e1ac2a856636743a1817797/docs/user/public-api-guide.md
+[client]: https://github.com/black-belt-badger/ollama-client/blob/5edb86d8d272cdf19d2508658ba8fc916d0193ba/docs/user/public-client-guide.md

@@ -14,6 +14,12 @@ import Test.Hspec
 
 spec :: Spec
 spec = describe "embedding and account workflows" $ do
+  it "checks the deprecated sign-out alias acknowledgement on a disposable fixture" $ do
+    let disposable = localSettings { Runner.disconnectKey = Just "Zml4dHVyZQ" }
+    (result, requests) <- withAccountReplies ["null"] (runExceptT . disconnect disposable)
+    result `shouldBe` Right "server acknowledged the sign-out alias"
+    map requestLine requests `shouldBe` ["DELETE /api/user/keys/Zml4dHVyZQ HTTP/1.1"]
+
   it "surfaces typed modern embedding failures and still checks the empty batch and legacy vector" $ do
     let invalid =
           [ ("{\"embeddings\":[[1]]}", "EmbeddingCardinality 2 1")

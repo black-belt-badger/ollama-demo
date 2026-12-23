@@ -215,6 +215,7 @@ run_tests
   awk '/^Usage:/ { usage = 1 } /^[[:space:]]+list[[:space:]]/ { list = 1 }
        END { exit !(usage && list) }' "$work/cabal/help.txt"
   env -i "$executable" run --help | tee "$work/cabal/run-help.txt"
+  tr -s '[:space:]' ' ' < "$work/cabal/run-help.txt" | grep -F 'ignores its value and signs out its own session'
   env -i "$executable" list | tee "$work/cabal/list.txt"
   awk '/^readiness / { readiness = 1 } /^structured / { structured = 1 }
        END { exit !(readiness && structured) }' "$work/cabal/list.txt"

@@ -136,7 +136,7 @@ settingsOptions = makeSettings
   <*> modelOption "pull-model" "Registry model to install"
   <*> modelOption "push-model" "Installed model to publish in a writable registry namespace"
   <*> modelOption "runner" "Required for embed-runner, optional for native-inference and pull"
-  <*> optional (strOption (long "disconnect-key" <> metavar "ENCODED-KEY" <> help "Disposable server session key segment"))
+  <*> optional (strOption (long "disconnect-key" <> metavar "ENCODED-KEY" <> help "Required path segment. The server ignores its value and signs out its own session (deprecated alias)"))
   <*> strOption (long "search-query" <> metavar "QUERY" <> value "Ollama documentation" <> showDefault <> help "Web search input")
   <*> strOption (long "fetch-url" <> metavar "URL" <> value "https://example.com/" <> showDefault <> help "Public URL to fetch")
   <*> option (boundedNumber 2 20) (long "max-turns" <> metavar "N" <> value 4 <> showDefault

@@ -8,7 +8,7 @@ checker_args=()
 if [[ ${1-} == --compile ]]; then
   executable=$2
   shift 2
-elif [[ ${1-} == --check-haddock ]]; then
+elif [[ ${1-} == --check-haddock || ${1-} == --prepare-haddock ]]; then
   checker_args=("$1" "$2")
   shift 2
 fi
