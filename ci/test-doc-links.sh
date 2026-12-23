@@ -17,11 +17,11 @@ bash "$root/ci/check-doc-links.sh" --compile "$checker" "$@"
 
 cd -- "$fixture"
 mkdir ci
-printf 'README.md\nother.md\n' > ci/sdist-files.txt
+printf 'guide.md\nother.md\n' > ci/sdist-files.txt
 printf '# A real heading\n' > other.md
 printf '# An encoded heading\n' > 'other guide.md'
 printf '<svg xmlns="http://www.w3.org/2000/svg"/>\n' > diagram.svg
-cat > README.md <<'MD'
+cat > guide.md <<'MD'
 See [instructions](
   other.md#a-real-heading
 ).
@@ -54,18 +54,23 @@ reject() {
   fi
 }
 
-cp README.md original
-sed 's/  other.md#a-real-heading/  missing.md/' original > README.md
+printf "README.md\n" >> ci/sdist-files.txt
+printf "[Local](other.md)\n" > README.md
+reject "Relative file link on Hackage: other.md"
+printf "# Demo\n" > README.md
+
+cp guide.md original
+sed 's/  other.md#a-real-heading/  missing.md/' original > guide.md
 reject 'missing package link target missing.md'
-sed 's/  other.md#a-real-heading/  other.md#missing/' original > README.md
+sed 's/  other.md#a-real-heading/  other.md#missing/' original > guide.md
 reject 'missing heading for other.md#missing'
-sed 's@other.md#a-real-heading">inline@missing.md">inline@' original > README.md
+sed 's@other.md#a-real-heading">inline@missing.md">inline@' original > guide.md
 reject 'missing package link target missing.md'
-sed 's@other.md#a-real-heading">block@missing.md">block@' original > README.md
+sed 's@other.md#a-real-heading">block@missing.md">block@' original > guide.md
 reject 'missing package link target missing.md'
-sed 's/HREF="#CaseSensitive"/HREF="missing.md"/' original > README.md
+sed 's/HREF="#CaseSensitive"/HREF="missing.md"/' original > guide.md
 reject 'missing package link target missing.md'
-sed 's/diagram\.svg/missing.svg/' original > README.md
+sed 's/diagram\.svg/missing.svg/' original > guide.md
 reject 'missing package link target missing.svg'
 printf 'Documentation link fixtures passed.\n'
 
@@ -79,7 +84,7 @@ printf '<a id="v:getBinDir" href="src/Paths_ollama_demo.html#getBinDir">Source</
 paths="$component/src/Paths_ollama_demo.html"
 printf '<a id="getBinDir"></a>\n' > "$paths"
 printf '<span class="hs-string">&quot;/usr/local/%s&quot;</span>\n' bin lib lib share libexec etc >> "$paths"
-printf '[Walkthrough](docs/user/chat-walkthrough.md#follow-the-source)\n' > "$haddock/README.md"
+printf '[Walkthrough](https://github.com/black-belt-badger/ollama-demo/blob/64a30e1bbf060de5c67357787ed9e50058cf4ebf/docs/user/chat-walkthrough.md#follow-the-source)\n' > "$haddock/README.md"
 cat > "$haddock/docs/user/chat-walkthrough.md" <<'MD'
 # Follow the source
 
