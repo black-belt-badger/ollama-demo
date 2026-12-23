@@ -4,6 +4,7 @@ LICENSE
 README.md
 app/Main.hs
 ci/CheckDocLinks.hs
+ci/build-hackage-docs.sh
 ci/check-consumer.sh
 ci/check-doc-links.sh
 ci/consumer/Main.hs

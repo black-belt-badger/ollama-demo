@@ -3,7 +3,8 @@
 module Main (main) where
 
 import Control.Monad (forM, forM_, unless, when)
-import Data.Char (toLower)
+import qualified Data.ByteString.Char8 as Bytes
+import Data.Char (isAlphaNum, toLower)
 import Data.List (isPrefixOf, stripPrefix)
 import Data.Maybe (catMaybes)
 import qualified Data.Set as Set
@@ -16,7 +17,7 @@ import System.Environment (getArgs)
 import System.Exit (die, exitFailure)
 import System.FilePath (addTrailingPathSeparator, takeDirectory, takeExtension, takeFileName, (</>))
 import System.IO (hPutStrLn, stderr)
-import Text.HTML.TagSoup (Tag(TagOpen), canonicalizeTags, parseTags)
+import Text.HTML.TagSoup (Tag(TagOpen, TagText), canonicalizeTags, innerText, parseTags)
 
 main :: IO ()
 main = do
@@ -47,8 +48,12 @@ checkHaddock directory = do
     reverse <$> stripPrefix (reverse "-docs") (reverse (takeFileName root))
   let component = "ollama-demo"
       mainPage = component </> "Main.html"
-  forM_ ["README.md", "docs/user/chat-walkthrough.md", mainPage,
-         component </> "doc-index.html", component </> "src" </> "Main.html"] $ \page -> do
+      pathsModule = "Paths_ollama_demo.html"
+      pathsSource = component </> "src" </> pathsModule
+      workflows = ["Exchange", "Inference", "Models", "Runner", "Services", "Workflows"]
+      sources = ["src" </> "Demo" </> name ++ ".hs" | name <- workflows]
+  forM_ (["README.md", "docs/user/chat-walkthrough.md", mainPage,
+         component </> "doc-index.html", component </> "src" </> "Main.html", pathsSource] ++ sources) $ \page -> do
     exists <- doesFileExist (root </> page)
     unless exists (die ("Missing Haddock bundle file: " ++ page))
   mainTags <- readTags (root </> mainPage)
@@ -56,16 +61,33 @@ checkHaddock directory = do
          ("src/Main.html#main", "main source"), ("doc-index.html", "Index")] $ \(target, label) ->
     unless (any (linksTo target) mainTags) $
       die (mainPage ++ ": missing " ++ label ++ " link to " ++ target)
-  pages <- pagesWithExtension ".html" root ""
+  members <- bundleMembers root ""
+  forM_ members $ \member -> do
+    content <- Bytes.readFile (root </> member)
+    when (machineLocal content) (localPathFailure member)
+  indexTags <- readTags (root </> component </> "doc-index.html")
+  unless (any (linksTo (pathsModule ++ "#v:getBinDir")) indexTags) $
+    die "Missing Paths symbol-index entry"
+  pathsTags <- readTags (root </> pathsSource)
+  -- Cabal emits these directory defaults as absolute Haskell string literals.
+  -- Reject arbitrary build prefixes too, even when they are outside a home.
+  let installs = [literal | (TagOpen "span" attrs, TagText ('"':'/':literal)) <- zip pathsTags (drop 1 pathsTags)
+                          , lookup "class" attrs == Just "hs-string"]
+  unless (length installs >= 6 && all ("usr/local/" `isPrefixOf`) installs) $
+    localPathFailure pathsSource
+  let pages = filter ((== ".html") . extension) members
   forM_ pages $ \page ->
     when ("Demo-" `isPrefixOf` takeFileName page) $
       die ("Unexpected private workflow page: " ++ page)
   checks <- forM pages $ \page -> do
     tags <- readTags (root </> page)
+    let attributes = [value | TagOpen _ attrs <- tags, (_, value) <- attrs]
+    when (any (machineLocal . Bytes.pack) (innerText tags : map unEscapeString attributes)) $
+      localPathFailure page
     let targets = Set.fromList (pageTargets haddockAttributes tags)
     and <$> mapM (checkHaddockLink root page) (Set.toList targets)
   unless (and checks) exitFailure
-  markdown <- pagesWithExtension ".md" root ""
+  let markdown = filter ((== ".md") . extension) members
   checkMarkdownPages root markdown
   putStrLn ("Verified file and fragment links in " ++ show (length pages) ++
             " Haddock pages for the ollama-demo executable.")
@@ -79,17 +101,39 @@ checkHaddock directory = do
     -- Hackage supplies the Contents landing page and dependency documentation.
     checkHaddockLink root page target
       | "/package/" `isPrefixOf` target = pure True
-      | "file:" `isPrefixOf` map toLower target =
-          hPutStrLn stderr (page ++ ": machine-local Haddock link " ++ target) >> pure False
+      | "file:" `isPrefixOf` map toLower target = localPathFailure page
       | otherwise = checkLink root page target
 
-pagesWithExtension :: String -> FilePath -> FilePath -> IO [FilePath]
-pagesWithExtension suffix root directory = do
+-- Scan raw bytes as well as decoded HTML. Haddock's JavaScript mentions the
+-- bare file scheme in help text, which carries no machine-specific location.
+machineLocal :: Bytes.ByteString -> Bool
+machineLocal bytes = any (\root -> occurs root rooted bytes) roots ||
+  occurs "file:/" concreteFile (Bytes.map asciiLower bytes)
+  where
+    roots = ["/home/", "/Users/", "/tmp/", "/var/tmp/", "/private/tmp/", "/var/folders/", "/root/"]
+    rooted before _ = maybe True (not . pathCharacter . snd) (Bytes.unsnoc before)
+    pathCharacter c = isAlphaNum c || c `elem` ("._~%/-" :: String)
+    asciiLower c | c >= 'A' && c <= 'Z' = toLower c
+                 | otherwise = c
+    concreteFile _ suffix | "//" `Bytes.isPrefixOf` suffix = True
+    concreteFile _ suffix = case Bytes.uncons (Bytes.dropWhile (== '/') suffix) of
+      Just (c, _) -> isAlphaNum c || c `elem` ("%._~-" :: String)
+      Nothing -> False
+    occurs needle match input =
+      let (before, rest) = Bytes.breakSubstring needle input
+          after = Bytes.drop (Bytes.length needle) rest
+      in not (Bytes.null rest) && (match before after || occurs needle match after)
+
+localPathFailure :: FilePath -> IO a
+localPathFailure member = die (member ++ ": machine-local path in documentation")
+
+bundleMembers :: FilePath -> FilePath -> IO [FilePath]
+bundleMembers root directory = do
   entries <- listDirectory (root </> directory)
   fmap concat $ forM entries $ \entry -> do
     let path = directory </> entry
     isDirectory <- doesDirectoryExist (root </> path)
-    if isDirectory then pagesWithExtension suffix root path else pure [path | extension path == suffix]
+    if isDirectory then bundleMembers root path else pure [path]
 
 pageTargets :: (String -> [String]) -> [Tag String] -> [String]
 pageTargets attributes tags =

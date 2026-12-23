@@ -90,15 +90,20 @@ archive digest in its `sha256.txt`.
 
 ### Executable documentation
 
-Build from the extracted Cabal source distribution with the matching API
-and Client packages available. Select the executable in Hackage mode.
+From the joint Cabal project containing the extracted Demo source and matching
+API and Client, invoke the bundled builder. Pass an output directory for the
+checked archive.
 
 ```bash
-cabal haddock --offline --disable-documentation --haddock-for-hackage ollama-demo:exe:ollama-demo
-mkdir prepared-docs
-tar -xzf /path/to/ollama-demo-0.1.0.0-docs.tar.gz -C prepared-docs
-bash ci/check-doc-links.sh --check-haddock prepared-docs/ollama-demo-0.1.0.0-docs
+bash ollama-demo-0.1.0.0/ci/build-hackage-docs.sh prepared-docs
 ```
+
+The builder selects the executable in Hackage mode and uses neutral installation
+directories under `/usr/local` for the rendered Cabal Paths module. It extracts
+the generated archive, checks the entire bundle for machine-local paths and
+concrete file URLs, verifies the links, then writes the archive and prints its
+SHA-256. The documented CLI and its installation are unaffected by this
+documentation-only configuration.
 
 The bundle contains the packaged README and walkthrough and the
 `ollama-demo/Main.html` executable page, index and linked source.
