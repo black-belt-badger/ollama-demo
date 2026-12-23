@@ -96,26 +96,26 @@ packages:
   original:
     hackage: unordered-containers-0.2.21.1
 - completed:
-    commit: 5edb86d8d272cdf19d2508658ba8fc916d0193ba
+    commit: 5ae4cdf13c9db6b8bcf633b700b58c2f6c2d4728
     git: https://github.com/black-belt-badger/ollama-client.git
     name: ollama-client
     pantry-tree:
-      sha256: db737976d42f02d2c9b6f3ef61e5a479f5c023af0e7b243d5cefdc719d1459d8
+      sha256: 6e6e39bd27979496656f555af6503f20da351adc467e7daa5bbbe88890430c3c
       size: 9556
     version: 0.1.0.0
   original:
-    commit: 5edb86d8d272cdf19d2508658ba8fc916d0193ba
+    commit: 5ae4cdf13c9db6b8bcf633b700b58c2f6c2d4728
     git: https://github.com/black-belt-badger/ollama-client.git
 - completed:
-    commit: 444d0eaa0ebc7ccc7e1ac2a856636743a1817797
+    commit: fb718dbacd25f9a1ae3507c7bc15da5aafd61962
     git: https://github.com/black-belt-badger/ollama-api.git
     name: ollama-api
     pantry-tree:
-      sha256: 7508eabebea28440f7d52e1ac5e1f8c007ca3b45a14bb94b6752d2c4ebf3bc03
+      sha256: 7c96682a6c264b7add5ee2ad672ea0464c211b0935a5d80f83cf055ea640ddd5
       size: 12250
     version: 0.1.3.0
   original:
-    commit: 444d0eaa0ebc7ccc7e1ac2a856636743a1817797
+    commit: fb718dbacd25f9a1ae3507c7bc15da5aafd61962
     git: https://github.com/black-belt-badger/ollama-api.git
 snapshots:
 - completed:
