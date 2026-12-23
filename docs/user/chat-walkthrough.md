@@ -140,11 +140,11 @@ The `Demo.*` modules form a private sublibrary used by the CLI and its tests.
 The [architecture guide](../developer/architecture/README.md#inside-the-executable)
 indexes their implementation for contributors.
 
-[api]: https://github.com/black-belt-badger/ollama-api/blob/04071035e1507f3568d776a8a88eb8ca30dff714/docs/user/public-api-guide.md
-[client]: https://github.com/black-belt-badger/ollama-client/blob/f04752b38fce45ad5f0b64bf877ca040028452ec/docs/user/public-client-guide.md
-[contracts]: https://github.com/black-belt-badger/ollama-api/blob/04071035e1507f3568d776a8a88eb8ca30dff714/src/Ollama/Native/Contracts.hs
-[operations]: https://github.com/black-belt-badger/ollama-api/blob/04071035e1507f3568d776a8a88eb8ca30dff714/src/Ollama/Native/Operations.hs
-[runtime]: https://github.com/black-belt-badger/ollama-client/blob/f04752b38fce45ad5f0b64bf877ca040028452ec/src/Ollama/Native/Client/Runtime.hs
+[api]: https://github.com/black-belt-badger/ollama-api/blob/6056917da24d94d4749ff9635f45e086951e7006/docs/user/public-api-guide.md
+[client]: https://github.com/black-belt-badger/ollama-client/blob/dfb7ff59337d4e5525a2b6903ca7f44e9265e850/docs/user/public-client-guide.md
+[contracts]: https://github.com/black-belt-badger/ollama-api/blob/6056917da24d94d4749ff9635f45e086951e7006/src/Ollama/Native/Contracts.hs
+[operations]: https://github.com/black-belt-badger/ollama-api/blob/6056917da24d94d4749ff9635f45e086951e7006/src/Ollama/Native/Operations.hs
+[runtime]: https://github.com/black-belt-badger/ollama-client/blob/dfb7ff59337d4e5525a2b6903ca7f44e9265e850/src/Ollama/Native/Client/Runtime.hs
 [main]: ../../app/Main.hs
 [workflows]: ../../src/Demo/Workflows.hs
 [runner]: ../../src/Demo/Runner.hs
