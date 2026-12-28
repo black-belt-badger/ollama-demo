@@ -239,6 +239,60 @@ Check the selected API and Client versions in `dist-newstyle/cache/plan.json`
 and record each archive's hash, test results and executable output. Keep
 package-index results separate from the Git dependencies used by Stack.
 
+### Installed CLI archive provenance
+
+[Demo #75](https://github.com/black-belt-badger/ollama-demo/issues/75) replays
+the installed CLI checks with Cabal's secure Hackage packages, then with one
+local source archive at a time. The
+[input pins](../ci/archive-inputs.json) record the index state, both Hackage
+revision-zero archive and descriptor hashes, and the same-version candidate
+commits and hashes. The release pins and plan/receipt approach come from
+[Arkalos's joint check](https://github.com/black-belt-badger/arkalos/tree/main/checks/joint).
+
+Use GHC 9.10.3, cabal-install 3.16.1.0, Python 3.12+, Git and Bash. Prepare
+a secure Hackage cache with `cabal update` if needed. The build can fetch
+public packages missing from that cache. The CLI checks use an empty
+environment and loopback fixtures, so they need no credentials or Ollama
+server. Use Git repositories containing the pinned commits. The script reads
+the commits with `git archive` and runs `cabal sdist` on those exports.
+
+```bash
+export TMPDIR=$(mktemp -d /var/tmp/ollama-demo-replay.XXXXXXXX)
+python3 -B ci/check-archive-provenance.py \
+  --repos "$HOME/Projects/black-belt-badger/repos" \
+  --cache "${CABAL_DIR:-$HOME/.cabal}/packages"
+```
+
+The [replay](../ci/check-archive-provenance.py) uses a clean Cabal store shared
+only within this run. Each case unpacks the same Demo sdist into a new project
+and stages the CLI from that project's built executable component. The
+verifier checks the actual CLI, workflows and Client dependency edges, plus
+both libraries' installed Cabal receipts. The API replacement changes both
+library units. The Client replacement changes only the Client unit. The stale
+project passes the same CLI tests with the released libraries. Both candidate
+claims against that project must fail on exactly the replaced package. The
+restored projects must pass with the original candidate units.
+
+Keep the printed evidence directory. Each case contains `cabal.project`,
+`dist-newstyle/cache/plan.json`, `build.log`, `consumer.log` and
+`evidence.json`. The latter pairs the expected input with the source observed
+in the plan and links to the installed receipt. It also records the Demo
+archive and staged executable digests. The stale run adds one
+`rejected-ollama-*.json` per rejected claim. For example, the stale API
+claim at index state `2026-12-23T16:31:37Z` records the following fields
+(digests abbreviated here).
+
+| Field | Expected API candidate | Observed by the stale CLI |
+| --- | --- | --- |
+| Version | `0.1.3.0` | `0.1.3.0` |
+| Plan source | `local-tar` at the candidate archive path | `repo-tar`, secure Hackage |
+| Archive SHA-256 | `de18e30528b2…` | `82e4d4c321d8…` |
+| Descriptor SHA-256 | `70da8e27dc5c…` | `5a446f9d9493…` |
+
+The CI matrix runs the deterministic comparison tests. Run the full replay
+for release evidence. Keep machine-local paths in the retained run directory
+when sharing an abbreviated record.
+
 ### Terminal walkthrough
 
 From a terminal, exercise `--help`, `run --help`, `list --help` and `list`.

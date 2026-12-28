@@ -37,6 +37,8 @@ extra-doc-files:
     CHANGELOG.md
     CONTRIBUTING.md
     app/Main.hs
+    ci/archive-inputs.json
+    ci/check-archive-provenance.py
     ci/check-consumer.sh
     ci/check-pair.sh
     ci/consumer/Main.hs

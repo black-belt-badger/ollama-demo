@@ -7,6 +7,8 @@ README.md
 app/Main.hs
 ci/CheckDocLinks.hs
 ci/build-hackage-docs.sh
+ci/archive-inputs.json
+ci/check-archive-provenance.py
 ci/check-consumer.sh
 ci/check-doc-links.sh
 ci/check-pair.sh
