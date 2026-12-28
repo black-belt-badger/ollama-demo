@@ -9,7 +9,7 @@ point to the same guidance.
 
 | File | Purpose |
 | --- | --- |
-| [HARNESS.md](HARNESS.md) | Scope, verification and documentation workflow |
+| [Working agreement](workflow-v1.md) and [HARNESS.md](HARNESS.md) | Shared workflow and package guidance |
 | [ai-collaborators.md](ai-collaborators.md) | Collaborator roles and usage accounting |
 | [past](past.md) and [present](present.md) | Project decisions and current state |
 | [Disk layout](rules/disk-layout.md), [Python guidance](rules/python-usage.md) and [code style](rules/code-style/README.md) | Workspaces and repository conventions |
@@ -18,7 +18,7 @@ point to the same guidance.
 | [Haskell reviewer brief](agents/haskell-reviewer.md) | Portable review scope for the executable and offline tests |
 | [Clean stale work](skills/clean-stale-work/SKILL.md) | Audit completed branches, worktrees and workspaces |
 | [Decision council](skills/decision-council/SKILL.md) | Weigh a decision with independent advisors |
-| [Haskell Demo review](skills/codex-haskell-demo-review/SKILL.md) | Review Brick and exchange behavior |
+| [Haskell Demo review](skills/codex-haskell-demo-review/SKILL.md) | Review the installed CLI and offline coverage |
 | [Optimize Stack CI](skills/optimize-stack-ci/SKILL.md) | Assess CI timing and cache proposals |
 | [Sync project state](skills/sync-project-state/SKILL.md) | Reconcile documentation and tracker evidence. See the [Demo example](skills/sync-project-state/verification.md). |
 

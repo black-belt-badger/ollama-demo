@@ -1,15 +1,19 @@
-# Haskell reviewer
+# Review the installed CLI
 
-- Read the owning issue, [package manifest](../../package.yaml) and
-  [CI configuration](../../.github/workflows/ci.yml). Identify the affected
-  executable, exchange logic or tests.
-- Trace changed behavior through the [CLI](../../app/Main.hs) and the
-  [workflows](../../src/Demo/). Check prerequisites, outcomes, terminal
-  interruption and offline regression coverage. Check public Client use
-  and separation of live verification from the offline suite.
-- Report findings in severity order with file references. Identify the
-  smallest relevant [verification step](../../docs/verification.md) and
-  report any gaps. Leave files unchanged.
+Follow the [working agreement](../workflow-v1.md) and
+[contributor checks](../../CONTRIBUTING.md#local-verification). Read the
+owning issue, [manifest](../../package.yaml) and [CI matrix](https://github.com/black-belt-badger/ollama-demo/blob/main/.github/workflows/ci.yml).
 
-Use this brief when delegating a review. Configure model and tool access in
-the provider-specific definition.
+- Start with a caller of the installed [CLI](../../app/Main.hs). Check
+  arguments, opt-ins, catalogue, summaries, exit statuses and Ctrl-C cleanup
+  for compatibility. Keep `Demo.*` private and trace requests through the
+  public Client and API.
+- Reproduce the intended result and a counterexample using the
+  [downstream checks](../../docs/verification.md#downstream-cli-and-import-checks).
+  Check which executable ran, how its dependencies were resolved and whether
+  a stale pair, a wrong status or a missing request can pass unnoticed.
+  Look for missing Hspec regressions. Keep loopback, local model and Cloud
+  claims separate and tied to the tested inputs.
+- Leave files unchanged. Report findings in severity order with file
+  locations, reproduction commands, expected and actual outcomes. Flag
+  unverified claims and identify the remaining checks.

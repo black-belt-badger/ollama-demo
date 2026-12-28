@@ -24,19 +24,24 @@ and lists embeddings as a local workflow.
 development plan uses GHC 9.10.3 and Stack 3.11.1.
 [CI](../.github/workflows/ci.yml) configures GHC 9.10.2 and 9.10.3 and invokes
 the [offline verifier](../ci/verify.sh) for checkout tests, both source
-distributions and the staged executable. The verifier can also consume
-the exact Cabal candidate and enforce a clean Git revision. Use the
+distributions and the staged executable. The verifier checks the resolved
+API and Client pair, then exercises the installed CLI outside the checkout.
+It can also consume the exact Cabal candidate and enforce a clean Git revision. Use the
 [verification guide](../docs/verification.md) for commands and terminal evidence.
 
 ## Release and live verification
 
-[PR #43](https://github.com/black-belt-badger/ollama-demo/pull/43) delivered the workflow and verifier fixes for issues #21–#41.
-The [verification record](../docs/verification.md#live-verification) distinguishes
-observed local and Cloud behavior from checks that still need a live run.
-[Demo #12](https://github.com/black-belt-badger/ollama-demo/issues/12) tracks
-the Hackage upload as part of the [coordinated release](https://github.com/black-belt-badger/ollama-api/issues/25).
+[`ollama-demo` 0.1.0.0](https://hackage.haskell.org/package/ollama-demo-0.1.0.0)
+is available on Hackage.
+The [release record (#12)](https://github.com/black-belt-badger/ollama-demo/issues/12#issuecomment-8000745686)
+links tag `v0.1.0.0` at `abc5521` to the permanent archive. A clean install
+with published API 0.1.3.0 and Client 0.1.0.0 passed CLI checks including
+all 28 workflow entries and loopback Chat.
 
-[PR #52](https://github.com/black-belt-badger/ollama-demo/pull/52) integrated
-the release pins, public module documentation and CI cache changes. The
-[final rehearsal](https://github.com/black-belt-badger/ollama-demo/issues/49)
-still needs to exercise the exact release archives before upload.
+The [first rehearsal (#49)](https://github.com/black-belt-badger/ollama-demo/issues/49)
+and [replacement rehearsal (#55)](https://github.com/black-belt-badger/ollama-demo/issues/55)
+are complete. Their [live results](../docs/verification.md#live-verification)
+apply to those earlier archives. Loopback exercises HTTP with controlled
+replies. Each new claim about model execution needs a matching local or
+authorized Cloud run. Local embeddings passed with `all-minilm`.
+[Direct Cloud embeddings](../docs/verification.md#cloud-embeddings) remain unverified.

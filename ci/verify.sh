@@ -205,20 +205,42 @@ run_tests
   bash ci/test-doc-links.sh --with-package "${stack_options[@]}"
   run_tests
   install_root=$(stack_project path --local-install-root)
+  dist=$(stack_project path --dist-dir)
   mkdir -- "$work/cabal/bin"
   executable="$work/cabal/bin/ollama-demo"
   install -m 755 -- "$install_root/bin/ollama-demo" "$executable"
 
-  # Run from outside the source tree and use a threaded-only RTS flag.
-  cd -- "$work/cabal/bin"
+  # Resolve in the same project and compiler environment as the staged build.
+  # Keep project paths out of the portable record.
+  graph=$(stack_project ls dependencies json ollama-demo)
+  {
+    if [[ -v EXPECTED_SHA ]]; then
+      printf 'Demo commit %s\n' "$revision"
+    else
+      printf 'Demo working tree (HEAD %s)\n' "${revision:-unavailable}"
+    fi
+    stack_project exec -- ghc --version
+    stack_project exec -- bash ci/check-pair.sh <<< "$graph"
+    sha256sum -- stack.yaml.lock
+    (cd -- "$work/cabal" && sha256sum -- "$prefix.tar.gz" bin/ollama-demo)
+  } > "$work/cabal/inputs.txt"
+  mv -- "$work/cabal/inputs.txt" "$work/cabal/bin/inputs.txt"
+  cat -- "$work/cabal/bin/inputs.txt"
+
+  # The evidence directory can itself be inside the checkout. Use fresh
+  # working directories outside it, even with a checkout-local TMPDIR.
+  unset TMPDIR
+  stack_project exec -- bash ci/check-consumer.sh --installed "$dist/build/spec/spec" "$executable" \
+    | tee "$work/cabal/consumer.txt"
+  outside=$(mktemp -d)
+  trap 'rmdir -- "$outside"' EXIT
+  cd -- "$outside"
   env -i "$executable" --help +RTS -N2 -RTS | tee "$work/cabal/help.txt"
   awk '/^Usage:/ { usage = 1 } /^[[:space:]]+list[[:space:]]/ { list = 1 }
        END { exit !(usage && list) }' "$work/cabal/help.txt"
   env -i "$executable" run --help | tee "$work/cabal/run-help.txt"
   tr -s '[:space:]' ' ' < "$work/cabal/run-help.txt" | grep -F 'ignores its value and signs out its own session'
   env -i "$executable" list | tee "$work/cabal/list.txt"
-  awk '/^readiness / { readiness = 1 } /^structured / { structured = 1 }
-       END { exit !(readiness && structured) }' "$work/cabal/list.txt"
 )
 
 printf '\nRelease verification passed. Staged executable is in %s/cabal/bin\n' "$work"

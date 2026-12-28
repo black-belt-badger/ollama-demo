@@ -29,6 +29,8 @@ spec = describe "inference workflows" $ do
       ((exit, output, errors), requests) <- withServer respond $ \origin ->
         readProcessWithExitCode "ollama-demo"
           ["run", "chat", "--endpoint", Text.unpack origin, "--model", "fixture", "--timeout", "3"] ""
+      putStr output
+      putStrLn ("Loopback Chat HTTP " <> show status <> " returned " <> show exit)
       map requestLine requests `shouldBe` ["GET /api/tags HTTP/1.1", "POST /api/chat HTTP/1.1"]
       let sent = drop 1 requests
       map localSource sent `shouldBe` [True]

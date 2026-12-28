@@ -30,3 +30,15 @@ before the first Hackage compatibility baseline. The executable and tests
 share the private `demo-workflows` sublibrary. Ollama API and Ollama Client
 provide the reusable Haskell contracts. [Demo #62](https://github.com/black-belt-badger/ollama-demo/issues/62) ·
 [Downstream verification](../docs/verification.md#downstream-cli-and-import-checks)
+
+## First CLI release
+
+The [December 11 rehearsal](https://github.com/black-belt-badger/ollama-demo/issues/49)
+used Demo `274079b`. The [December 12 replacement](https://github.com/black-belt-badger/ollama-demo/issues/55)
+used `4a3151b` and recorded joint offline, local and Cloud results.
+On 2026-12-23 [Demo #12](https://github.com/black-belt-badger/ollama-demo/issues/12#issuecomment-8000745686)
+recorded publication of [0.1.0.0](https://hackage.haskell.org/package/ollama-demo-0.1.0.0)
+from [`abc5521`](https://github.com/black-belt-badger/ollama-demo/tree/v0.1.0.0).
+The permanent source SHA-256 is
+`452a7b1065d52a97fdc52d9766026f4f6ee05dcb71dc7b10cbc61e930cf91def`.
+The shared version number alone cannot identify the tested inputs.

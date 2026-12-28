@@ -1,6 +1,7 @@
-# Working agreement
+# Ollama Demo contributor guidance
 
-Read the owning issue and [present](present.md) before changing behavior.
+Follow the [Haskell working agreement](workflow-v1.md). Read the owning
+issue and [present](present.md) before changing behavior.
 Review [requirements](../docs/developer/requirements/future.md) when deciding
 how current work fits the integration CLI. Keep implementation within the
 owning issue's scope.

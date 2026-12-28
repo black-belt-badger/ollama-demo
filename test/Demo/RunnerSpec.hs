@@ -23,6 +23,10 @@ import Text.HTML.TagSoup.Tree (TagTree(..), flattenTree, tagTree, universeTree)
 
 spec :: Spec
 spec = describe "workflow selection" $ do
+  it "lists the full workflow catalogue with prerequisites in registry order" $ do
+    (code, listing, errors) <- readProcessWithExitCode "ollama-demo" ["list"] ""
+    (code, errors) `shouldBe` (ExitSuccess, "")
+    Text.lines (Text.pack listing) `shouldBe` map describeWorkflow workflows
   it "keeps workflow identifiers in sync across list, the registry and the shipped table" $ do
     (code, listing, errors) <- readProcessWithExitCode "ollama-demo" ["list"] ""
     code `shouldBe` ExitSuccess
