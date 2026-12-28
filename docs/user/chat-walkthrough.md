@@ -8,11 +8,12 @@
 
 ## Install and run the CLI
 
-Once the packages are published, use `cabal update` and
+To install [the published CLI](https://hackage.haskell.org/package/ollama-demo-0.1.0.0),
+use `cabal update` and
 `cabal install ollama-demo-0.1.0.0` with a supported GHC (9.10.2 or
 9.10.3) and Cabal on PATH. Add Cabal's executable directory to PATH.
 The [package-index verification procedure](../verification.md#release-dependencies-from-the-package-index)
-applies after publication.
+checks the selected API and Client versions.
 
 To install from the Demo checkout, use Stack 3.11.1. The first build
 may fetch GHC 9.10.3 and dependencies from the [locked plan](../../stack.yaml).

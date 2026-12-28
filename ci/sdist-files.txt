@@ -1,3 +1,5 @@
+.agents/agents/haskell-reviewer.md
+.agents/workflow-v1.md
 CHANGELOG.md
 CONTRIBUTING.md
 LICENSE
@@ -7,7 +9,9 @@ ci/CheckDocLinks.hs
 ci/build-hackage-docs.sh
 ci/check-consumer.sh
 ci/check-doc-links.sh
+ci/check-pair.sh
 ci/consumer/Main.hs
+ci/expected-pair.txt
 ci/sdist-files.txt
 ci/support/Markdown.hs
 ci/test-doc-links.sh

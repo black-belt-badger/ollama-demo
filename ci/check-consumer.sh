@@ -2,24 +2,28 @@
 set -euo pipefail
 IFS=$'\n\t'
 
-if (( $# != 4 )); then
-  printf 'Usage: bash ci/check-consumer.sh DEMO_DIR API_DIR CLIENT_DIR INSTALLED_CLI\n' >&2
+spec=
+if [[ $# == 3 && $1 == --installed ]]; then
+  spec=$(realpath -e -- "$2")
+  cli=$(realpath -e -- "$3")
+elif (( $# == 4 )); then
+  demo=$(realpath -e -- "$1")
+  api=$(realpath -e -- "$2")
+  client=$(realpath -e -- "$3")
+  cli=$(realpath -e -- "$4")
+else
+  printf 'Usage: bash ci/check-consumer.sh {--installed SPEC | DEMO_DIR API_DIR CLIENT_DIR} INSTALLED_CLI\n' >&2
   exit 2
 fi
 
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
-demo=$(realpath -e -- "$1")
-api=$(realpath -e -- "$2")
-client=$(realpath -e -- "$3")
-cli=$(realpath -e -- "$4")
-test -x "$cli"
+[[ -x $cli && ${cli##*/} == ollama-demo ]]
 
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 cd -- "$work"
 unset GHC_PACKAGE_PATH
 export GHC_ENVIRONMENT=-
-printf 'packages: . "%s" "%s" "%s"\n' "$demo" "$api" "$client" > cabal.project
 
 manifest() {
   cat > catalogue-consumer.cabal <<CABAL
@@ -34,11 +38,18 @@ executable catalogue-consumer
 CABAL
 }
 
-build=(cabal build --offline exe:catalogue-consumer)
-manifest ""
 cp -- "$root/consumer/Main.hs" Main.hs
-"${build[@]}"
-caller=$(cabal list-bin exe:catalogue-consumer)
+if [[ -n $spec ]]; then
+  # Use the verifier's compiler without a Cabal index or any Demo libraries.
+  caller="$work/catalogue-consumer"
+  ghc -v0 -hide-all-packages -package base -package process Main.hs -o "$caller"
+else
+  printf 'packages: . "%s" "%s" "%s"\n' "$demo" "$api" "$client" > cabal.project
+  build=(cabal build --offline exe:catalogue-consumer)
+  manifest ""
+  "${build[@]}"
+  caller=$(cabal list-bin exe:catalogue-consumer)
+fi
 env -i PATH="$(dirname -- "$cli")" "$caller" > caller.txt
 env -i "$cli" list > cli.txt
 diff -u -- cli.txt caller.txt
@@ -46,6 +57,15 @@ awk 'NF { print $1 }' caller.txt > identifiers.txt
 test "$(wc -l < identifiers.txt)" -eq 28
 test "$(LC_ALL=C sort -u identifiers.txt | wc -l)" -eq 28
 printf 'External caller matched all 28 installed CLI workflow identifiers.\n'
+
+if [[ -n $spec ]]; then
+  # Replay the archive's black-box tests with just this installation on PATH.
+  # Each selection must run, even if a test is renamed or removed.
+  for example in 'lists the full workflow catalogue' 'reports single Chat HTTP 200' 'reports single Chat HTTP 404'; do
+    env -i PATH="$(dirname -- "$cli")" "$spec" --ignore-dot-hspec --fail-on=empty,pending --match "$example"
+  done
+  exit 0
+fi
 
 reject() {
   local expected=$1

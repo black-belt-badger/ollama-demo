@@ -28,12 +28,16 @@ extra-source-files:
   - ci/test-doc-links.sh
 # Cabal copies these link destinations alongside the guides in the Haddock bundle.
 extra-doc-files:
+  - .agents/agents/haskell-reviewer.md
+  - .agents/workflow-v1.md
   - README.md
   - CHANGELOG.md
   - CONTRIBUTING.md
   - app/Main.hs
   - ci/check-consumer.sh
+  - ci/check-pair.sh
   - ci/consumer/Main.hs
+  - ci/expected-pair.txt
   - ci/sdist-files.txt
   - ci/verify.sh
   - docs/README.md

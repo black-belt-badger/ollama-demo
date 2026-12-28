@@ -15,7 +15,7 @@ pass and forwards the verifier options after `--verify`.
 
 ### Source distribution verification
 
-Use Bash, the usual GNU command-line tools, `cmark-gfm`, Pandoc,
+Use Bash, Git, the usual GNU command-line tools, `jq`, `cmark-gfm`, Pandoc,
 Cabal 3.16.1.0, Stack 3.11.1 and standalone Hpack 0.39.6 on `PATH`.
 The default locked Stack plan uses
 GHC 9.10.3 and LTS 24.67. The CI jobs use GHC 9.10.2 and 9.10.3. To use
@@ -42,7 +42,9 @@ and system files and reuses the configured Stack root and dependency cache.
 It runs Hspec in the checkout and extracted tree with `HSPEC_*` environment
 variables and `.hspec` files ignored. The staged executable runs `--help`
 with the threaded runtime enabled, plus `run --help` and `list` with an
-empty environment.
+empty environment. Both verification modes run the
+[installed CLI checks](#downstream-cli-and-import-checks) against the extracted
+Cabal build.
 
 The [workflow drift example](../test/Demo/RunnerSpec.hs) compares every
 identifier in the built CLI's `list`, the registry and the shipped
@@ -83,8 +85,11 @@ The gate checks staged and untracked changes and compares the tracked paths
 through a fresh Git index. The verifier then materializes the commit's
 tracked files under the evidence directory's `checkout` subdirectory. It
 packages and tests that snapshot and uses its bytes for archive comparisons.
-Run `bash ci/test-revision-gate.sh` to exercise hidden and post-gate edits
-in both verification modes. Omit `EXPECTED_SHA` to verify the working tree.
+From a checkout, run `bash ci/test-revision-gate.sh` to exercise hidden and
+post-gate edits in both verification modes. Run `bash ci/test-pair.sh` to
+check rejection of a stale commit at the same version, missing or duplicate
+sources, a package-index substitution and a Client built with another API unit.
+Omit `EXPECTED_SHA` to verify the working tree.
 The evidence records the checked-out revision in `revision.txt` and each
 archive digest in its `sha256.txt`.
 
@@ -117,10 +122,44 @@ the source in the checkout or source distribution.
 
 ### Downstream CLI and import checks
 
-Run the [external consumer check](../ci/check-consumer.sh) with the three
-extracted source distributions and an installed executable named
-`ollama-demo`. Use a supported GHC and a cached Cabal index on the
-verification host.
+For candidate evidence, use `EXPECTED_SHA` and `--candidate` as
+[above](#source-distribution-verification). In the extracted Demo project
+the [verifier](../ci/verify.sh) runs `stack ls dependencies json ollama-demo`
+with the build's locked plan and compiler. The [pair check](../ci/check-pair.sh)
+compares both resolved versions, Git URLs and full commits with the
+[reviewed pair](../ci/expected-pair.txt). When updating dependencies, review
+the two intended sources together and update this file independently of
+regenerating the lock. The check also uses `ghc-pkg` to confirm that the
+private workflows depend on both registered units and that Client uses
+the same API unit.
+
+In the printed evidence directory, `cabal/bin/inputs.txt` identifies the Demo
+revision or working tree, compiler, sources, unit IDs and SHA-256 digests
+of the lock, Cabal archive and installed executable. Keep it with the
+matching `cabal/bin/ollama-demo` and `cabal/consumer.txt`. Only accept a
+completed run. A different archive, binary or dependency pair needs a new run.
+
+The [consumer check](../ci/check-consumer.sh) builds the
+[catalogue caller](../ci/consumer/Main.hs) with only `base` and `process`.
+From a temporary directory outside the checkout, it puts only the staged
+CLI directory on `PATH` and compares all 28 entries with direct output.
+The archive's Hspec tests compare the full listing with the registry and
+replay [single Chat](../test/Demo/InferenceSpec.hs) over loopback. Both
+cases require `GET /api/tags` then `POST /api/chat` with the qualified
+`:local` model and `stream: false`.
+
+| Fixture response | Required terminal result | Exit |
+| --- | --- | --- |
+| HTTP 200 with complete text | `PASS chat`, one pass and no failures | 0 |
+| HTTP 404 after discovery | `FAIL chat: POST /api/chat`, `UnexpectedStatus 404`, one failure and no passes | 1 |
+
+These checks exercise the installed program and real HTTP transport with
+controlled replies. Model inference and authenticated Cloud behavior need
+[separate live runs](#live-verification).
+
+For the additional Cabal visibility check, supply three extracted source
+distributions and an installed executable named `ollama-demo`. Use a
+supported GHC and cached Cabal index.
 
 ```bash
 bash ci/check-consumer.sh /path/to/unpacked/ollama-demo-0.1.0.0 \
@@ -128,12 +167,12 @@ bash ci/check-consumer.sh /path/to/unpacked/ollama-demo-0.1.0.0 \
   /path/to/bin/ollama-demo
 ```
 
-The check builds a separate Cabal package using `base` and `process`,
-runs its [catalogue caller](../ci/consumer/Main.hs) with the installed CLI
-on PATH, and compares all 28 entries with direct CLI output. It then
-checks each private import independently and asks Cabal to reject both
-the old main-library dependency and an explicit dependency on
-`ollama-demo:demo-workflows`.
+This form builds the same caller in a separate Cabal package, checks the
+catalogue and verifies that all six `Demo.*` imports fail independently.
+Cabal must also reject the old main-library dependency and an explicit
+dependency on `ollama-demo:demo-workflows`. The three source directories
+describe that visibility check. They cannot establish how a supplied binary
+was built.
 
 ### Replacement archive rehearsal
 
@@ -172,10 +211,11 @@ require an appropriate server, models, account, registry or permission.
 
 ### Release dependencies from the package index
 
-After the intended releases appear on
-Hackage, unpack each generated archive into a fresh directory and run the
-following inside each package root. Use the exact intended release versions
-in the constraints. The values below are the versions in the development lock.
+The [published CLI](https://hackage.haskell.org/package/ollama-demo-0.1.0.0)
+was [installed from Hackage](https://github.com/black-belt-badger/ollama-demo/issues/12#issuecomment-8000745686)
+with API 0.1.3.0 and Client 0.1.0.0. To check package-index resolution
+again, unpack the Demo archive into a fresh directory and run the following
+inside its root. Set the constraints to the intended releases.
 
 ```bash
 cabal update
@@ -191,8 +231,8 @@ env -i "$demo" list
 ```
 
 Check the selected API and Client versions in `dist-newstyle/cache/plan.json`
-and record each archive's hash, test results and executable output. Hackage
-upload is tracked separately.
+and record each archive's hash, test results and executable output. Keep
+package-index results separate from the Git dependencies used by Stack.
 
 ### Terminal walkthrough
 
@@ -237,8 +277,10 @@ failures and 17 skips. The rehearsal used `gpt-oss:20b` for inference and
 tools, and `clef:27b` for decisions.
 [Cloud rehearsal, Demo #55](https://github.com/black-belt-badger/ollama-demo/issues/55#issuecomment-7649071644)
 
-These are historical outcomes for the recorded archives and prerequisites.
-For coordinated release evidence, use the intended release archives.
+These results superseded the [earlier rehearsal (#49)](https://github.com/black-belt-badger/ollama-demo/issues/49)
+and apply to the recorded replacement archives. The later
+[published archive (#12)](https://github.com/black-belt-badger/ollama-demo/issues/12#issuecomment-8000745686)
+has a different digest. Its installed Chat checks used loopback.
 
 ### Cloud embeddings
 
@@ -322,10 +364,9 @@ store confirmed creation and reuse of the digest-verified blob.
 The local run skipped push because a writable registry namespace and
 publication opt-in were unavailable. Account reads, web proxies, sign-out
 and disconnect were skipped because the disposable server had no signed-in
-session or account opt-ins. Direct authenticated Cloud workflows could not
-be verified because `OLLAMA_API_KEY` was unavailable. The coordinated release
-still requires the intended release versions and its separate publication
-approvals. [API #25](https://github.com/black-belt-badger/ollama-api/issues/25)
+session or account opt-ins. At that time direct authenticated Cloud workflows
+could not be verified because `OLLAMA_API_KEY` was unavailable. See the later
+[replacement archive receipts](#replacement-archive-live-receipts).
 
 ## Harness comparison
 

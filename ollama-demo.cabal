@@ -31,12 +31,16 @@ extra-source-files:
     ci/check-doc-links.sh
     ci/test-doc-links.sh
 extra-doc-files:
+    .agents/agents/haskell-reviewer.md
+    .agents/workflow-v1.md
     README.md
     CHANGELOG.md
     CONTRIBUTING.md
     app/Main.hs
     ci/check-consumer.sh
+    ci/check-pair.sh
     ci/consumer/Main.hs
+    ci/expected-pair.txt
     ci/sdist-files.txt
     ci/verify.sh
     docs/README.md

@@ -17,11 +17,11 @@ which point to [AGENTS.md](../../AGENTS.md) and the [shared harness](../../.agen
 
 Try the prompt or package reviewer with this example.
 
-> Review a proposal to remove `vty` from the `ollama-demo` executable
+> Review a proposal to remove `ollama-client` from the `ollama-demo` executable
 > dependencies in `package.yaml`. Identify the direct import and affected
 > build and report the offline checks you would run.
 
-The review should find `Graphics.Vty` in [app/Main.hs](../../app/Main.hs)
+The review should find `Ollama.Native.Client` in [app/Main.hs](../../app/Main.hs)
 and explain that the executable directly uses it. Provide the tested revision
 and actual check results when drafting a PR handoff.
 
