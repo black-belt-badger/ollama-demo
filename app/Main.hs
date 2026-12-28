@@ -23,7 +23,7 @@ import System.Exit (ExitCode(..), exitFailure, exitWith)
 import System.IO (BufferMode(LineBuffering), hSetBuffering, stderr, stdout)
 import Text.Read (readMaybe)
 
-data Command = List | Run Selection Connection Settings
+data Command = List (Maybe Target) | Run Selection Connection Settings
 
 data Connection = Connection
   { endpoint :: Maybe Text
@@ -44,7 +44,7 @@ main = do
     interrupt other = throwIO other
 
 execute :: Command -> IO ()
-execute List = mapM_ (Text.putStrLn . describeWorkflow) workflows
+execute (List selected) = mapM_ (Text.putStrLn . describeWorkflow) (workflowsFor selected workflows)
 execute (Run selection connection settings) = do
   when (target settings == Cloud && isJust (endpoint connection)) $
     die "FAIL --endpoint applies to the local target; cloud uses https://ollama.com"
@@ -99,11 +99,22 @@ options = info (commands <**> helper) $
   fullDesc <> progDesc "Verify the pinned Ollama API and Client against a real Ollama installation"
   where
     commands = hsubparser $
-      command "list" (info (pure List <**> helper) (progDesc "List workflows, targets, opt-ins and prerequisites"))
+      command "list" (info listOptions (progDesc "List workflows, targets, opt-ins and prerequisites"))
       <> command "run" (info (runOptions <**> helper) (progDesc
         ("Run a named workflow or all workflows. Named runs fail on incompatibility or missing opt-ins. "
           <> "Bulk runs skip excluded workflows and continue after failures. "
           <> "Exit successfully when at least one check passes and none fail. See list for prerequisites.")))
+
+listOptions :: Parser Command
+listOptions = List <$> optional (targetOption (help "Show only workflows that support this target"))
+
+targetOption :: Mod OptionFields Target -> Parser Target
+targetOption modifiers = option (eitherReader readTarget)
+  (long "target" <> metavar "local|cloud" <> modifiers)
+  where
+    readTarget "local" = Right Local
+    readTarget "cloud" = Right Cloud
+    readTarget _ = Left "expected local or cloud"
 
 runOptions :: Parser Command
 runOptions = Run <$> selected <*> connectionOptions <*> settingsOptions
@@ -125,8 +136,7 @@ connectionOptions = Connection
 
 settingsOptions :: Parser Settings
 settingsOptions = makeSettings
-  <$> option (eitherReader readTarget)
-    (long "target" <> metavar "local|cloud" <> value Local <> help "Ollama target (default: local)")
+  <$> targetOption (value Local <> help "Ollama target (default: local)")
   <*> flags
   <*> modelOption "model" "General Chat/Generate model"
   <*> modelOption "thinking-model" "Model that emits thinking"
@@ -142,9 +152,6 @@ settingsOptions = makeSettings
   <*> option (boundedNumber 2 20) (long "max-turns" <> metavar "N" <> value 4 <> showDefault
     <> help "Chat request limit for each normal tool loop (2 to 20)")
   where
-    readTarget "local" = Right Local
-    readTarget "cloud" = Right Cloud
-    readTarget _ = Left "expected local or cloud"
     modelOption name summary = optional (strOption (long name <> metavar "NAME" <> help summary))
     makeSettings selected allowed model think tools embed decision pull push runner key query url turns =
       Settings selected allowed False model think (tools <|> model) embed decision pull push runner key query url turns

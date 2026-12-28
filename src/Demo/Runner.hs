@@ -4,7 +4,7 @@
 -- Client operations.
 module Demo.Runner
   ( Target(..), Selection(..), Permission(..), Settings(..), Workflow(..)
-  , Outcome(..), Check, runSelection, outcomeSucceeded, describeWorkflow
+  , Outcome(..), Check, runSelection, outcomeSucceeded, workflowsFor, describeWorkflow
   , destination, need, input, ensure, single, completed, independently
   , installed, sameModel, localModel, localRegistryModel, localInferenceModel, localRunner
   , modelRequired, message, shown, nonBlank
@@ -125,6 +125,11 @@ outcomeSucceeded outcomes = any passed outcomes && not (any failed outcomes)
     passed _ = False
     failed (Fail _) = True
     failed _ = False
+
+-- | Filter the catalogue by target support alone, preserving listing order.
+workflowsFor :: Maybe Target -> [Workflow] -> [Workflow]
+workflowsFor Nothing = id
+workflowsFor (Just selected) = filter (\workflow -> selected `elem` supportedTargets workflow)
 
 -- | Render a workflow listing entry with targets, opt-ins and prerequisites.
 describeWorkflow :: Workflow -> Text

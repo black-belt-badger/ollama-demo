@@ -61,7 +61,15 @@ printf 'External caller matched all 28 installed CLI workflow identifiers.\n'
 if [[ -n $spec ]]; then
   # Replay the archive's black-box tests with just this installation on PATH.
   # Each selection must run, even if a test is renamed or removed.
-  for example in 'lists the full workflow catalogue' 'reports single Chat HTTP 200' 'reports single Chat HTTP 404'; do
+  examples=(
+    'lists the full workflow catalogue'
+    'lists workflows for --target local'
+    'lists workflows for --target cloud'
+    'rejects an unknown list target'
+    'reports single Chat HTTP 200'
+    'reports single Chat HTTP 404'
+  )
+  for example in "${examples[@]}"; do
     env -i PATH="$(dirname -- "$cli")" "$spec" --ignore-dot-hspec --fail-on=empty,pending --match "$example"
   done
   exit 0
