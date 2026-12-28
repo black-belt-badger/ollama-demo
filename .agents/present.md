@@ -16,6 +16,10 @@ sublibrary. The shipped
 and evidence for each registry entry. Offline Hspec compares the identifiers
 in its rendered Workflow column with the registry and CLI listing.
 
+The [Demo #76](https://github.com/black-belt-badger/ollama-demo/issues/76)
+change adds an offline `list --target local|cloud` filter to the checkout.
+Plain `list` retains the full catalogue. The filter is unreleased.
+
 Residency requires an explicit opt-in and an empty initial running inventory.
 The CLI checks runner backing for native inference and runner embedding,
 and lists embeddings as a local workflow.

@@ -143,9 +143,14 @@ The [consumer check](../ci/check-consumer.sh) builds the
 [catalogue caller](../ci/consumer/Main.hs) with only `base` and `process`.
 From a temporary directory outside the checkout, it puts only the staged
 CLI directory on `PATH` and compares all 28 entries with direct output.
-The archive's Hspec tests compare the full listing with the registry and
-replay [single Chat](../test/Demo/InferenceSpec.hs) over loopback. Both
-cases require `GET /api/tags` then `POST /api/chat` with the qualified
+The archive's [Hspec examples](../test/Demo/RunnerSpec.hs) compare the
+installed `list`, `list --target local` and `list --target cloud` output
+with the registry in order, including full descriptions. Both targets
+include `chat`. Cloud excludes `embeddings`. An unknown target must exit 1
+with a diagnostic on stderr and empty stdout.
+
+The same check replays [single Chat](../test/Demo/InferenceSpec.hs) over
+loopback. Both cases require `GET /api/tags` then `POST /api/chat` with the qualified
 `:local` model and `stream: false`.
 
 | Fixture response | Required terminal result | Exit |
@@ -236,7 +241,8 @@ package-index results separate from the Git dependencies used by Stack.
 
 ### Terminal walkthrough
 
-From a terminal, exercise `--help`, `run --help` and `list`. Start an
+From a terminal, exercise `--help`, `run --help`, `list --help` and `list`.
+Compare the two target listings above and try `list --target remote`. Start an
 integration workflow that waits for a reply, then press Ctrl-C. It should
 exit with status 130 and print the interruption without reporting a pass.
 For `scratch-models`, check that the CLI waits for bounded cleanup before

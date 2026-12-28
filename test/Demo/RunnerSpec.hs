@@ -2,6 +2,7 @@
 
 module Demo.RunnerSpec (spec) where
 
+import Control.Monad (forM_)
 import Control.Monad.Except (runExceptT)
 import qualified Data.ByteString.Char8 as ByteString
 import Data.IORef (modifyIORef', newIORef, readIORef)
@@ -26,7 +27,27 @@ spec = describe "workflow selection" $ do
   it "lists the full workflow catalogue with prerequisites in registry order" $ do
     (code, listing, errors) <- readProcessWithExitCode "ollama-demo" ["list"] ""
     (code, errors) `shouldBe` (ExitSuccess, "")
-    Text.lines (Text.pack listing) `shouldBe` map describeWorkflow workflows
+    Text.pack listing `shouldBe` Text.unlines (map describeWorkflow workflows)
+  forM_ [("local", Local), ("cloud", Cloud)] $ \(name, service) ->
+    it ("lists workflows for --target " <> name <> " in registry order with full descriptions") $ do
+      (code, listing, errors) <- readProcessWithExitCode "ollama-demo" ["list", "--target", name] ""
+      (code, errors) `shouldBe` (ExitSuccess, "")
+      let expected = [describeWorkflow w | w <- workflows, service `elem` supportedTargets w]
+      Text.pack listing `shouldBe` Text.unlines expected
+      let names = map (takeWhile (/= ' ')) (lines listing)
+      names `shouldContain` ["chat"]
+      case service of
+        Local -> names `shouldContain` ["embeddings"]
+        Cloud -> names `shouldNotContain` ["embeddings"]
+  it "rejects an unknown list target without printing a catalogue" $
+    forM_ ["remote", "Cloud"] $ \name -> do
+      (code, listing, errors) <- readProcessWithExitCode "ollama-demo" ["list", "--target", name] ""
+      (code, listing) `shouldBe` (ExitFailure 1, "")
+      errors `shouldContain` "expected local or cloud"
+  it "keeps a Cloud-only workflow in the full catalogue and out of the local list" $ do
+    let names selected = map workflowName (workflowsFor selected cases)
+    names Nothing `shouldBe` map workflowName cases
+    names (Just Local) `shouldBe` ["write", "signout", "needs-model", "read"]
   it "keeps workflow identifiers in sync across list, the registry and the shipped table" $ do
     (code, listing, errors) <- readProcessWithExitCode "ollama-demo" ["list"] ""
     code `shouldBe` ExitSuccess

@@ -2,11 +2,13 @@
 
 Run `ollama-demo list` (or `stack run ollama-demo -- list` in a checkout)
 to see the [workflow registry](../../src/Demo/Workflows.hs) in execution order.
+The [target filter](README.md#list-workflows) shows which workflows support a service,
+including those that require an opt-in or explicit selection.
 The table gives the inputs, effects and evidence behind each listed workflow.
 
 ## Select a workflow
 
-- **Local** is the default target and uses the configured Ollama server.
+- **Local** is the default target for `run` and uses the configured Ollama server.
   Start a compatible server. For workflows that use an installed model,
   prepare a locally backed model with the required capability. `pull` can
   install a new tag with `--pull-model`. Local inference can load a runner

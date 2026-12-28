@@ -14,6 +14,24 @@ ollama-demo list
 ollama-demo run --help
 ```
 
+## List workflows
+
+Plain `list` shows every workflow. With the CLI built from this checkout,
+filter by the service you plan to use. The published
+[`0.1.0.0`](https://hackage.haskell.org/package/ollama-demo-0.1.0.0)
+supports only the unfiltered list.
+
+```bash
+ollama-demo list --target local
+ollama-demo list --target cloud
+```
+
+Listing works offline without a server or API key. The filter keeps the
+catalogue order and full descriptions, including opt-ins for each supported
+target. For example, both lists include `chat`, while only the local list
+includes `embeddings`. Use lowercase `local` or `cloud`. An unknown target
+prints an error and exits with status 1.
+
 Use the [workflow table](workflows.md) to choose inputs and opt-ins and see
 what tests and live runs establish. It explains
 [selection, outcomes and exit codes](workflows.md#select-a-workflow).
