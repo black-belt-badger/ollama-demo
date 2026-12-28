@@ -170,7 +170,7 @@ def build_and_check(work, cabal, cache, demo, label, jobs, replacement=None, sta
     expected = expected_sources(work, replacement)
     packages = [demo_source.name + "/"]
     if replacement:
-        packages.append("../archives/" + archive_name(replacement))
+        packages.append(json.dumps(expected[replacement]["source"]["path"]))
     constraints = ", ".join(f"{name} == {pin['version']}" for name, pin in LIBRARIES.items())
     (project / "cabal.project").write_text(
         f"packages: {' '.join(packages)}\n"
