@@ -70,8 +70,18 @@ When a run finishes, `Main` prints the total passes, failures and skips. The
 exit status is 0 if at least one workflow passed and none failed, or 1
 otherwise. Selection can report a skip under `run all`, for example when
 Cloud cost opt-in is missing. For a named workflow that exclusion is a
-failure. Ctrl-C interrupts the CLI, prints `Interrupted by Ctrl-C` and exits
-130.
+failure. Ctrl-C interrupts the CLI and exits 130. Interruption and cleanup
+messages have a half-second write budget each.
+
+For [opted-in local model checks](../../user/README.md#local-ollama), the
+POSIX handler starts one monotonic ten-second deadline before sending
+`UserInterrupt`. Delivery can wait while `finishStep` joins a worker.
+The worker stays unmasked so Client deadlines can still fire. The first
+interrupt starts a warning at 9.25 seconds if the CLI is still running.
+A separate thread calls `exitImmediately` at 9.85 seconds, reserving 150 ms
+for scheduling and exit. It never waits for output or finalizers. A forced
+exit can leave the remote outcome unknown. The timer depends on the OS
+and runtime scheduling the process.
 
 ## Regenerate the diagrams
 

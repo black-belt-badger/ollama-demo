@@ -94,17 +94,23 @@ four Chat calls per normal tool loop.
 Use `--timeout`, `--headers-timeout` and `--idle-timeout` to change the
 per-call deadlines in seconds.
 
-During scratch and residency checks, Ctrl-C waits for the current mutation
-and its cleanup. On POSIX, a local run that opts into either workflow
-(including `all`) handles the first Ctrl-C and ignores repeats through the
-final interrupt message. The CLI allows half a second per cleanup line and for
-the final interrupt message. A stalled or closed stream can lose diagnostics.
-If cleanup could not be confirmed, check the printed tag before retrying.
+On POSIX, the first Ctrl-C starts a **single ten-second shutdown budget**
+for local `scratch-models --allow-mutations` and `residency --allow-residency`
+runs. This also applies throughout a local `run all` with either opt-in.
+Further Ctrl-Cs are ignored. The in-flight operation, cleanup, status
+checks and messages all share that budget, regardless of `--timeout`.
+The CLI exits 130 as soon as shutdown finishes.
+
+If time runs out, the CLI exits 130 even if a request is still in flight.
+It tries to warn you before exiting. A blocked or closed stream can lose
+messages. The server may finish an operation later. Check the printed
+scratch tag or running models before retrying. Exit 130 alone does not
+confirm cleanup.
 
 | Opt-in | Effect and prerequisites |
 | --- | --- |
-| `--allow-residency` | Allows the residency workflow to load a model for up to one minute and request unload when the initial running inventory is empty. Ctrl-C waits for an in-flight load to reach its reply or deadline, then attempts unload and checks the running inventory before exiting. A load that commits after cleanup expires on its keep-alive timer. |
-| `--allow-mutations` | Enables `pull`, `scratch-models` and `blobs`. Supply `--pull-model` for a registry download. Pull checks terminal success and tag presence after each mode. Scratch checks create random temporary tags and attempt to delete them. On Ctrl-C, the CLI waits for any in-flight scratch mutation to finish or reach its deadline, then attempts cleanup within the configured per-call timeouts before exiting. Cleanup errors identify the affected tag, including when a mutation may commit after the cleanup read. The digest-verified blob upload retains a small blob. Use a disposable store if you need to avoid leaving changes on the server. |
+| `--allow-residency` | Allows the residency workflow to load a model for up to one minute and request unload when the initial running inventory is empty. After Ctrl-C the CLI waits for a pending load, then attempts unload and checks the inventory while time remains. A load that commits after cleanup expires on its keep-alive timer. |
+| `--allow-mutations` | Enables `pull`, `scratch-models` and `blobs`. Supply `--pull-model` for a registry download. Pull checks terminal success and tag presence after each mode. Scratch checks create random temporary tags and attempt to delete them. The CLI prints the tag before dispatch. After Ctrl-C it waits for the current mutation and attempts cleanup while time remains. The digest-verified blob upload retains a small blob. Use a disposable store if you need to avoid leaving changes on the server. |
 | `--allow-push` | Enables `push` in single and streaming modes. Supply `--push-model` for an installed tag in a registry namespace you can write to. Both modes can publish or overwrite the remote tag. |
 | `--allow-server-account` | Lets the configured server use its own signed-in account for usage, balance, and account details. Web routes also require `--allow-cloud-cost`. |
 | `--allow-server-account --allow-account-changes` | Enables a **named** `signout` or `disconnect` run on a disposable signed-in server. Supply the encoded `--disconnect-key` for `disconnect`. The deprecated disconnect route requires the path segment but ignores its value and signs out the configured server’s own session. An all-workflows run always skips them. |

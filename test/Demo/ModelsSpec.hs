@@ -20,6 +20,7 @@ import Demo.Fixture
 import Demo.Inference (chat, generate)
 import Demo.Models (inspectModel, pull, push, residency, scratch)
 import Demo.Runner (Settings(generationModel, pullModel, pushModel))
+import GHC.Clock (getMonotonicTimeNSec)
 import GHC.Conc (ThreadStatus(ThreadRunning), threadStatus)
 import qualified Network.Socket as Socket
 import GHC.IO.Handle (hDuplicate)
@@ -226,6 +227,54 @@ spec = describe "local model workflows" $ do
     withFullOutput $ \sink -> checkInterruptedScratch sink DuringDelete 500
   it "exits 130 when Ctrl-C alone cannot reach a full stderr" $
     withFullOutput $ \sink -> checkInterruptedScratch sink DuringDelete 200
+  it "shares ten seconds from the first Ctrl-C across a pending Copy and a stalled Delete" $ do
+    copying <- newEmptyMVar
+    commit <- newEmptyMVar
+    deleting <- newEmptyMVar
+    tags <- newIORef ["fixture:latest"]
+    let respond request = case requestLine request of
+          "GET /api/tags HTTP/1.1" -> (,) 200 . catalogueBody <$> readIORef tags
+          "POST /api/copy HTTP/1.1" -> do
+            tag <- requestField "destination" request
+            putMVar copying ()
+            takeMVar commit
+            modifyIORef' tags (tag :)
+            pure (200, "")
+          "DELETE /api/delete HTTP/1.1" -> do
+            tag <- requestField "model" request
+            putMVar deleting tag
+            threadDelay 30000000
+            pure (200, "")
+          _ -> fail "unexpected scratch request"
+    ((output, errors), requests) <- withServer respond $ \origin ->
+      checkShutdownDeadline (scratchCommand origin []) CreatePipe (takeMVar copying) $ do
+        threadDelay 2000000
+        putMVar commit ()
+        tag <- takeMVar deleting
+        readIORef tags `shouldReturn` [tag, "fixture:latest"]
+    [tag] <- mapM (requestField "destination") (filter ((== "POST /api/copy HTTP/1.1") . requestLine) requests)
+    output `shouldSatisfy` BS.isInfixOf (BS.pack (show tag))
+    errors `shouldSatisfy` BS.isInfixOf "cleanup unconfirmed"
+    map requestLine requests `shouldBe`
+      [ "GET /api/tags HTTP/1.1", "GET /api/tags HTTP/1.1", "POST /api/copy HTTP/1.1"
+      , "GET /api/tags HTTP/1.1", "DELETE /api/delete HTTP/1.1"
+      ]
+  it "keeps the ten-second Ctrl-C deadline during a stalled load even with full stderr" $
+    withFullOutput $ \sink -> do
+      loading <- newEmptyMVar
+      let respond request = case requestLine request of
+            "GET /api/tags HTTP/1.1" -> pure (200, installedModel)
+            "GET /api/ps HTTP/1.1" -> pure (200, "{\"models\":[]}")
+            "POST /api/generate HTTP/1.1" -> do
+              putMVar loading ()
+              threadDelay 30000000
+              pure (200, "{}")
+            _ -> fail "unexpected residency request"
+      (_, requests) <- withServer respond $ \origin ->
+        checkShutdownDeadline (proc "ollama-demo" ["run", "residency", "--allow-residency",
+          "--endpoint", Text.unpack origin, "--model", "fixture"]) sink (takeMVar loading) (threadDelay 2000000)
+      map requestLine requests `shouldBe`
+        ["GET /api/tags HTTP/1.1", "GET /api/ps HTTP/1.1", "POST /api/generate HTTP/1.1"]
   it "preserves exit 130 when the stderr reader has gone away" $
     bracket createPipe (hClose . snd) $ \(reader, writer) -> do
       hClose reader
@@ -434,6 +483,29 @@ data ScratchPhase = DuringCopy | DuringDelete
 scratchCommand :: Text -> [String] -> CreateProcess
 scratchCommand origin extra = proc "ollama-demo" $
   ["run", "scratch-models", "--endpoint", Text.unpack origin, "--model", "fixture", "--allow-mutations"] ++ extra
+
+-- Measure the child from the first signal. A separate parent timeout also
+-- catches a broken watchdog, including a reset on the second or third signal.
+checkShutdownDeadline :: CreateProcess -> StdStream -> IO () -> IO () -> IO (BS.ByteString, BS.ByteString)
+checkShutdownDeadline command sink ready advance = do
+  result <- timeout 16000000 $ withCreateProcess
+    command { create_group = True, std_out = CreatePipe, std_err = sink } $ \_ output errors child -> do
+      ready
+      start <- getMonotonicTimeNSec
+      interruptProcessGroupOf child
+      advance
+      interruptProcessGroupOf child
+      threadDelay 6000000
+      getProcessExitCode child `shouldReturn` Nothing
+      interruptProcessGroupOf child
+      waitForProcess child `shouldReturn` ExitFailure 130
+      end <- getMonotonicTimeNSec
+      (end - start) `shouldSatisfy` (\ns -> ns >= 9000000000 && ns <= 10000000000)
+      out <- maybe (fail "missing stdout") BS.hGetContents output
+      out `shouldSatisfy` (not . BS.isInfixOf "PASS ")
+      err <- maybe (pure BS.empty) BS.hGetContents errors
+      pure (out, err)
+  maybe (fail "interrupted CLI outlived the external watchdog") pure result
 
 -- A connected socket lets us fill the child's output without assuming a
 -- particular pipe capacity. Keep its peer alive but unread until after exit.

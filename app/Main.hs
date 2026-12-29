@@ -24,9 +24,12 @@ import System.Exit (ExitCode(..), exitFailure, exitWith)
 import System.IO (BufferMode(NoBuffering), hSetBuffering, stderr, stdout)
 import Text.Read (readMaybe)
 #ifndef mingw32_HOST_OS
-import Control.Concurrent (myThreadId, throwTo)
+import Control.Concurrent (forkIO, myThreadId, threadDelay, throwTo)
 import Control.Exception (bracket)
 import Data.IORef (atomicModifyIORef', newIORef)
+import Data.Word (Word64)
+import GHC.Clock (getMonotonicTimeNSec)
+import System.Posix.Process (exitImmediately)
 import System.Posix.Signals (Handler(Catch), installHandler, keyboardSignal)
 #endif
 
@@ -91,13 +94,38 @@ withLifecycleInterrupts (Run selection _ settings) runCheck
       caller <- myThreadId
       sent <- newIORef False
       let notify = do
+            started <- getMonotonicTimeNSec
             first <- atomicModifyIORef' sent (\old -> (True, not old))
-            when first (throwTo caller UserInterrupt)
+            when first $ do
+              -- throwTo can block while the caller waits uninterruptibly
+              -- for a mutation. Arm the process deadline before delivery.
+              armShutdownTimer started
+              throwTo caller UserInterrupt
           install handler = installHandler keyboardSignal handler Nothing
       bracket (install (Catch notify)) install (const runCheck)
   where
     selected name permission = selection `elem` [All, Named name] && permission `elem` permissions settings
 withLifecycleInterrupts _ runCheck = runCheck
+
+-- The timer belongs to the CLI process. A normal exit ends both threads.
+-- Keep the warning independent so a blocked handle cannot delay exit.
+armShutdownTimer :: Word64 -> IO ()
+armShutdownTimer started = do
+  let deadline = started + 10 * second
+      second = 1000000000
+      beforeEnd millis = do
+        now <- getMonotonicTimeNSec
+        let targetTime = deadline - millis * 1000000
+        when (now < targetTime) $
+          threadDelay (fromIntegral ((targetTime - now) `div` 1000))
+  -- Reserve the last 150 ms for scheduling and process teardown.
+  _ <- forkIO $ beforeEnd 150 >> exitImmediately (ExitFailure 130)
+  _ <- forkIO $ do
+    beforeEnd 750
+    _ <- cleanupLine stderr
+      "Interrupted by Ctrl-C. Nearing the 10-second limit with cleanup unconfirmed. Check any printed scratch tag and running models."
+    pure ()
+  pure ()
 #endif
 
 die :: Text -> IO a

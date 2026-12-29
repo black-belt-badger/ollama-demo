@@ -222,8 +222,11 @@ scratch settings client = do
 withScratch :: Client.Client -> Text -> (Model -> IO (Either Client.ClientError a))
   -> (a -> Check ()) -> Check ()
 withScratch client label mutate verify = ExceptT $
-  catchIOError (withSystemTempDirectory "ollama-demo-" $ \directory -> do
-    let tag = Text.pack (takeFileName directory) <> ":latest"
+  catchIOError (do
+    -- Only the fresh name is needed. Release the empty directory before
+    -- network work so a forced Ctrl-C exit cannot strand it on a stalled call.
+    tag <- withSystemTempDirectory "ollama-demo-" $ \directory ->
+      pure (Text.pack (takeFileName directory) <> ":latest")
     result <- tryIOError (runExceptT (lifecycle tag))
     pure $ either (ioFailure ("scratch lifecycle for " <> shown tag)) id result)
     (pure . ioFailure "scratch directory")
