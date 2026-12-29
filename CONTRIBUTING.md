@@ -3,7 +3,7 @@
 Use the [Haskell working agreement](.agents/workflow-v1.md). Link the
 numbered branch through the owning issue's Development section. Read
 [AGENTS.md](https://github.com/black-belt-badger/ollama-demo/blob/main/AGENTS.md),
-the [shared harness](https://github.com/black-belt-badger/ollama-demo/blob/main/.agents/HARNESS.md)
+the [approval and review guidance](https://github.com/black-belt-badger/ollama-demo/blob/main/.agents/HARNESS.md#human-decisions-and-agent-reviews)
 and [current state](https://github.com/black-belt-badger/ollama-demo/blob/main/.agents/present.md)
 before editing. Start assistants from the checkout root and follow the
 [provider setup guide](https://github.com/black-belt-badger/ollama-demo/tree/main/.agents).

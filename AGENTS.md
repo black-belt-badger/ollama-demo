@@ -1,7 +1,8 @@
 # Working on Ollama Demo
 
 Start with the owning issue and the [Haskell working agreement](.agents/workflow-v1.md).
-Use the [shared harness](.agents/HARNESS.md), [contributor checks](CONTRIBUTING.md#local-verification)
+Follow the [human decisions and agent reviews](.agents/HARNESS.md#human-decisions-and-agent-reviews)
+section of the shared harness. Use the [contributor checks](CONTRIBUTING.md#local-verification)
 and [CLI reviewer brief](.agents/agents/haskell-reviewer.md).
 [Demo #3](https://github.com/black-belt-badger/ollama-demo/issues/3)
 owns the integration CLI. See [requirements](docs/developer/requirements/future.md),
