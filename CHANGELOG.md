@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.1.0 (unreleased candidate)
 
 - Filter the offline workflow catalogue with `ollama-demo list --target local`
   or `ollama-demo list --target cloud`. Plain `list` still shows every workflow.
