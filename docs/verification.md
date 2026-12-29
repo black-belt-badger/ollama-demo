@@ -77,7 +77,7 @@ and source contents, and builds and tests the extracted candidate and stages
 its executable.
 
 ```bash
-EXPECTED_SHA=$(git rev-parse HEAD) bash ci/verify.sh --candidate /path/to/ollama-demo-0.1.0.0.tar.gz
+EXPECTED_SHA=$(git rev-parse HEAD) bash ci/verify.sh --candidate /path/to/ollama-demo-0.1.1.0.tar.gz
 ```
 
 `EXPECTED_SHA` requires a clean checkout at the supplied full Git revision.
@@ -100,7 +100,7 @@ API and Client, invoke the bundled builder. Pass an output directory for the
 checked archive.
 
 ```bash
-bash ollama-demo-0.1.0.0/ci/build-hackage-docs.sh prepared-docs
+bash ollama-demo-0.1.1.0/ci/build-hackage-docs.sh prepared-docs
 ```
 
 The builder selects the executable in Hackage mode and uses neutral installation
@@ -167,7 +167,7 @@ distributions and an installed executable named `ollama-demo`. Use a
 supported GHC and cached Cabal index.
 
 ```bash
-bash ci/check-consumer.sh /path/to/unpacked/ollama-demo-0.1.0.0 \
+bash ci/check-consumer.sh /path/to/unpacked/ollama-demo-0.1.1.0 \
   /path/to/unpacked/ollama-api-0.1.3.0 /path/to/unpacked/ollama-client-0.1.0.0 \
   /path/to/bin/ollama-demo
 ```

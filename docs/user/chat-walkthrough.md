@@ -31,7 +31,7 @@ place the three matching archives together and run:
 cat > cabal.project <<'EOF'
 packages: ollama-api-0.1.3.0.tar.gz
           ollama-client-0.1.0.0.tar.gz
-          ollama-demo-0.1.0.0.tar.gz
+          ollama-demo-0.1.1.0.tar.gz
 EOF
 mkdir -p bin
 cabal install exe:ollama-demo --install-method=copy --installdir="$PWD/bin"
