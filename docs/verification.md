@@ -257,7 +257,9 @@ server. Use Git repositories containing the pinned commits. The script reads
 the commits with `git archive` and runs `cabal sdist` on those exports.
 
 ```bash
-export TMPDIR=$(mktemp -d /var/tmp/ollama-demo-replay.XXXXXXXX)
+# Choose a writable, executable temporary directory for the replay.
+TMPDIR=$(mktemp -d) || exit 1
+export TMPDIR
 python3 -B ci/check-archive-provenance.py \
   --repos "$HOME/Projects/black-belt-badger/repos" \
   --cache "${CABAL_DIR:-$HOME/.cabal}/packages"

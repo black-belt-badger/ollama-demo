@@ -8,13 +8,13 @@
 ## 0.1.0.0
 
 - The local decision rehearsal timed out before headers and passed on a
-  separate retry with a 480-second header deadline. See the [guide](docs/user/README.md).
+  separate retry with a 480-second header deadline. See the [guide](https://github.com/black-belt-badger/ollama-demo/blob/3bc9c459cac0369983e4ae047e0bd2fba296c93c/docs/user/README.md).
 - The deprecated disconnect alias signs out the configured server’s own session.
 
 - Add the integration CLI with workflow listing, local and Cloud targets, and
   pass, fail and skip summaries.
 - Cover inference, tools, streaming, model lifecycle, and service operations.
-  The [workflow capability table](docs/user/workflows.md) links the offline
+  The [workflow capability table](https://github.com/black-belt-badger/ollama-demo/blob/3bc9c459cac0369983e4ae047e0bd2fba296c93c/docs/user/workflows.md) links the offline
   checks and dated live receipts.
 - Verify Cabal and Stack source distributions with the locked development plan
   and smoke-test the staged executable. Accept an exact Cabal candidate and
