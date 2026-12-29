@@ -94,6 +94,12 @@ four Chat calls per normal tool loop.
 Use `--timeout`, `--headers-timeout` and `--idle-timeout` to change the
 per-call deadlines in seconds.
 
+During scratch and residency checks, Ctrl-C waits for the current mutation
+and its cleanup. On POSIX, pressing Ctrl-C again during these checks does
+not skip cleanup. The CLI allows half a second per cleanup message and for
+the final interrupt message. A stalled or closed stream can lose diagnostics.
+If cleanup could not be confirmed, check the printed tag before retrying.
+
 | Opt-in | Effect and prerequisites |
 | --- | --- |
 | `--allow-residency` | Allows the residency workflow to load a model for up to one minute and request unload when the initial running inventory is empty. Ctrl-C waits for an in-flight load to reach its reply or deadline, then attempts unload and checks the running inventory before exiting. A load that commits after cleanup expires on its keep-alive timer. |

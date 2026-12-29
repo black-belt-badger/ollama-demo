@@ -16,13 +16,12 @@ import Data.IORef (newIORef, readIORef, writeIORef)
 import Data.Maybe (catMaybes)
 import Data.Text (Text)
 import qualified Data.Text as Text
-import qualified Data.Text.IO as Text
 import Demo.Runner
 import qualified Ollama.Native.Client as Client
 import Ollama.Native.Contracts hiding (pullModel, pushModel)
 import Ollama.Native.Operations
 import System.FilePath (takeFileName)
-import System.IO (stderr)
+import System.IO (stderr, stdout)
 import System.IO.Error (catchIOError, ioeGetErrorString, tryIOError)
 import System.IO.Temp (withSystemTempDirectory)
 
@@ -119,7 +118,8 @@ residency settings client = do
         started <- liftIO (readIORef attempted)
         when started $ do
           keepAlive requestModel UnloadImmediately "unload"
-          waitFor model False 40 >>= memory "After unload"
+          void (waitFor model False 40)
+          ExceptT (cleanupLine stdout "After unload: \"not resident\"")
   withCleanup ("Residency cleanup failed for " <> shown (modelText model)) load cleanup
   pure "model observed resident after load and absent after unload"
   where
@@ -268,8 +268,8 @@ withCleanup label action cleanup = ExceptT $ mask $ \restore -> do
       finish = finishStep $ check `catchError` \problem -> do
         let reason = label <> ": "
         -- Report before the waiter can receive a pending Ctrl-C.
-        printed <- liftIO (tryIOError (Text.hPutStrLn stderr (reason <> shown problem)))
-        let outputFailure err = " | could not write cleanup diagnostic: " <> Text.pack (ioeGetErrorString err)
+        printed <- liftIO (cleanupLine stderr (reason <> shown problem))
+        let outputFailure err = " | could not write cleanup diagnostic: " <> err
         throwError (reason <> problem <> either outputFailure (const "") printed)
   outcome <- restore (runExceptT action) `onException` void finish
   cleaned <- finish

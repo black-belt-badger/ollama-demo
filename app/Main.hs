@@ -1,3 +1,4 @@
+{-# LANGUAGE CPP #-}
 {-# LANGUAGE OverloadedStrings #-}
 
 -- | Run integration checks against an Ollama server with the installed
@@ -20,8 +21,14 @@ import qualified Ollama.Native.Client as Client
 import Options.Applicative
 import System.Environment (lookupEnv)
 import System.Exit (ExitCode(..), exitFailure, exitWith)
-import System.IO (BufferMode(LineBuffering), hSetBuffering, stderr, stdout)
+import System.IO (BufferMode(NoBuffering), hSetBuffering, stderr, stdout)
 import Text.Read (readMaybe)
+#ifndef mingw32_HOST_OS
+import Control.Concurrent (myThreadId, throwTo)
+import Control.Exception (bracket)
+import Data.IORef (atomicModifyIORef', newIORef)
+import System.Posix.Signals (Handler(Catch), installHandler, keyboardSignal)
+#endif
 
 data Command = List (Maybe Target) | Run Selection Connection Settings
 
@@ -35,11 +42,13 @@ data Connection = Connection
 -- | Parse a command, then list workflows or run the selected checks.
 main :: IO ()
 main = do
-  hSetBuffering stdout LineBuffering
+  -- Never leave a timed-out cleanup line buffered for the runtime to
+  -- flush again (without a deadline) on exit.
+  hSetBuffering stdout NoBuffering
   (execParser options >>= execute) `catch` interrupt
   where
     interrupt UserInterrupt = do
-      Text.hPutStrLn stderr "Interrupted by Ctrl-C"
+      _ <- cleanupLine stderr "Interrupted by Ctrl-C"
       exitWith (ExitFailure 130)
     interrupt other = throwIO other
 
@@ -58,7 +67,8 @@ execute (Run selection connection settings) = do
   let configured = settings { hasCloudKey = isJust key }
   result <- try $ Client.withClient config $ \client ->
     runSelection report workflows configured selection $ \workflow -> do
-      outcome <- runExceptT (workflowCheck workflow configured client)
+      outcome <- withLifecycleInterrupts (workflowName workflow) $
+        runExceptT (workflowCheck workflow configured client)
       pure (either Fail Pass outcome)
   case result of
     Left Client.ClientSetupFailed -> die "FAIL Client setup"
@@ -68,6 +78,24 @@ execute (Run selection connection settings) = do
             <> shown (length [() | Skip _ <- outcomes]) <> " skipped"
       Text.putStrLn counts
       unless (outcomeSucceeded outcomes) exitFailure
+
+-- The default POSIX handler can terminate the process on a second Ctrl-C.
+-- Deliver the first interruption once and let the existing cleanup finish.
+withLifecycleInterrupts :: Text -> IO a -> IO a
+#ifdef mingw32_HOST_OS
+withLifecycleInterrupts _ runCheck = runCheck
+#else
+withLifecycleInterrupts name runCheck
+  | name `notElem` ["scratch-models", "residency"] = runCheck
+  | otherwise = do
+      caller <- myThreadId
+      sent <- newIORef False
+      let notify = do
+            first <- atomicModifyIORef' sent (\old -> (True, not old))
+            when first (throwTo caller UserInterrupt)
+          install handler = installHandler keyboardSignal handler Nothing
+      bracket (install (Catch notify)) install (const runCheck)
+#endif
 
 die :: Text -> IO a
 die problem = Text.hPutStrLn stderr problem >> exitFailure

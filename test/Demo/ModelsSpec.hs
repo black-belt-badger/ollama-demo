@@ -21,9 +21,11 @@ import Demo.Inference (chat, generate)
 import Demo.Models (inspectModel, pull, push, residency, scratch)
 import Demo.Runner (Settings(generationModel, pullModel, pushModel))
 import GHC.Conc (ThreadStatus(ThreadRunning), threadStatus)
+import qualified Network.Socket as Socket
+import qualified Network.Socket.ByteString as Socket
 import System.Environment (getEnvironment)
 import System.Exit (ExitCode(..))
-import System.IO (hClose)
+import System.IO (IOMode(WriteMode), hClose)
 import System.IO.Temp (withSystemTempDirectory)
 import System.Process
   ( CreateProcess(..), StdStream(CreatePipe, UseHandle), createPipe, getProcessExitCode, interruptProcessGroupOf
@@ -244,11 +246,19 @@ spec = describe "local model workflows" $ do
     map requestLine requests `shouldBe`
       ["GET /api/tags HTTP/1.1", "POST /api/push HTTP/1.1", "GET /api/tags HTTP/1.1"]
   it "waits for a dispatched scratch copy to commit and deletes it before exiting 130" $
-    checkInterruptedScratch DuringCopy 200
+    checkInterruptedScratch CreatePipe DuringCopy 200
   it "reports the tag and cleanup failure when Ctrl-C interrupts a scratch copy" $
-    checkInterruptedScratch DuringCopy 500
+    checkInterruptedScratch CreatePipe DuringCopy 500
   it "reports the tag and cleanup failure when Ctrl-C interrupts a scratch delete" $
-    checkInterruptedScratch DuringDelete 500
+    checkInterruptedScratch CreatePipe DuringDelete 500
+  it "exits 130 when neither the cleanup error nor Ctrl-C can reach a full stderr" $
+    withFullOutput $ \sink -> checkInterruptedScratch sink DuringDelete 500
+  it "exits 130 when Ctrl-C alone cannot reach a full stderr" $
+    withFullOutput $ \sink -> checkInterruptedScratch sink DuringDelete 200
+  it "preserves exit 130 when the stderr reader has gone away" $
+    bracket createPipe (hClose . snd) $ \(reader, writer) -> do
+      hClose reader
+      checkInterruptedScratch (UseHandle writer) DuringDelete 500
   it "reports an uncertain scratch tag when Copy commits after the cleanup snapshot" $ do
     tags <- newIORef ["fixture:latest"]
     snapshot <- newEmptyMVar
@@ -412,8 +422,18 @@ scratchCommand :: Text -> [String] -> CreateProcess
 scratchCommand origin extra = proc "ollama-demo" $
   ["run", "scratch-models", "--endpoint", Text.unpack origin, "--model", "fixture", "--allow-mutations"] ++ extra
 
-checkInterruptedScratch :: ScratchPhase -> Int -> Expectation
-checkInterruptedScratch interruptAt deleteStatus = do
+-- A connected socket lets us fill the child's output without assuming a
+-- particular pipe capacity. Keep its peer alive but unread until after exit.
+withFullOutput :: (StdStream -> Expectation) -> Expectation
+withFullOutput action =
+  bracket (Socket.socketPair Socket.AF_UNIX Socket.Stream Socket.defaultProtocol)
+    (\(reader, writer) -> Socket.close reader `finally` Socket.close writer) $ \(_, writer) -> do
+      Socket.setSocketOption writer Socket.SendBuffer 4096
+      timeout 200000 (Socket.sendAll writer (BS.replicate 1048576 'x')) `shouldReturn` Nothing
+      bracket (Socket.socketToHandle writer WriteMode) hClose (action . UseHandle)
+
+checkInterruptedScratch :: StdStream -> ScratchPhase -> Int -> Expectation
+checkInterruptedScratch sink interruptAt deleteStatus = do
   tags <- newIORef ["fixture:latest"]
   holding <- newEmptyMVar
   release <- newEmptyMVar
@@ -437,7 +457,7 @@ checkInterruptedScratch interruptAt deleteStatus = do
             else pure (deleteStatus, "{\"error\":\"fixture refused to delete\"}")
         _ -> fail ("unexpected request: " <> show request)
       command origin = (scratchCommand origin ["--timeout", "2"])
-        { create_group = True, std_out = CreatePipe, std_err = CreatePipe }
+        { create_group = True, std_out = CreatePipe, std_err = sink }
   (result, requests) <- withServer respond $ \origin -> timeout 6000000 $
     withCreateProcess (command origin) $ \_ output errors child -> do
       tag <- takeMVar holding
@@ -445,7 +465,10 @@ checkInterruptedScratch interruptAt deleteStatus = do
           expectedTags = if interruptAt == DuringCopy then originalTags else tag : originalTags
       readIORef tags `shouldReturn` expectedTags
       interruptProcessGroupOf child
-      threadDelay 300000
+      threadDelay 150000
+      -- A second request must not bypass a pending deletion.
+      if interruptAt == DuringDelete then interruptProcessGroupOf child else pure ()
+      threadDelay 150000
       earlyExit <- getProcessExitCode child
       putMVar release ()
       earlyExit `shouldBe` Nothing

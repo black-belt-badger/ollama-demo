@@ -7,7 +7,7 @@ module Demo.Runner
   , Outcome(..), Check, runSelection, outcomeSucceeded, workflowsFor, describeWorkflow
   , destination, need, input, ensure, single, completed, independently
   , installed, sameModel, localModel, localRegistryModel, localInferenceModel, localRunner
-  , modelRequired, message, shown, nonBlank
+  , modelRequired, message, cleanupLine, shown, nonBlank
   ) where
 
 import Control.Monad (guard, unless, void)
@@ -22,6 +22,9 @@ import qualified Data.Text.IO as Text
 import qualified Ollama.Native.Client as Client
 import Ollama.Native.Contracts
 import Ollama.Native.Operations (PreparedSingle, prepareShowDiscovery, prepareTags, prepareTagsDiscovery)
+import System.IO (Handle, hFlush)
+import System.IO.Error (ioeGetErrorString, tryIOError)
+import System.Timeout (timeout)
 
 -- | Which Ollama service receives the workflow's requests.
 data Target
@@ -203,6 +206,16 @@ nonBlank = not . Text.null . Text.strip
 -- control characters cannot add a result line or terminal escape sequence.
 message :: Text -> Text -> Check ()
 message label value = liftIO (Text.putStrLn (label <> ": " <> shown value))
+
+-- | A slow or absent reader must not hold up cleanup or replace Ctrl-C.
+-- Bound only this write, never the mutation whose result determines cleanup.
+cleanupLine :: Handle -> Text -> IO (Either Text ())
+cleanupLine handle line = do
+  result <- timeout 500000 (tryIOError (Text.hPutStrLn handle line >> hFlush handle))
+  pure $ case result of
+    Nothing -> Left "output timed out"
+    Just (Left err) -> Left (Text.pack (ioeGetErrorString err))
+    Just (Right ()) -> Right ()
 
 -- | Validate a configured model name, using the flag name in failure
 -- diagnostics.
