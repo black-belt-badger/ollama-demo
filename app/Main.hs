@@ -45,7 +45,8 @@ main = do
   -- Never leave a timed-out cleanup line buffered for the runtime to
   -- flush again (without a deadline) on exit.
   hSetBuffering stdout NoBuffering
-  (execParser options >>= execute) `catch` interrupt
+  commandLine <- execParser options `catch` interrupt
+  withLifecycleInterrupts commandLine (execute commandLine `catch` interrupt)
   where
     interrupt UserInterrupt = do
       _ <- cleanupLine stderr "Interrupted by Ctrl-C"
@@ -67,8 +68,7 @@ execute (Run selection connection settings) = do
   let configured = settings { hasCloudKey = isJust key }
   result <- try $ Client.withClient config $ \client ->
     runSelection report workflows configured selection $ \workflow -> do
-      outcome <- withLifecycleInterrupts (workflowName workflow) $
-        runExceptT (workflowCheck workflow configured client)
+      outcome <- runExceptT (workflowCheck workflow configured client)
       pure (either Fail Pass outcome)
   case result of
     Left Client.ClientSetupFailed -> die "FAIL Client setup"
@@ -80,14 +80,14 @@ execute (Run selection connection settings) = do
       unless (outcomeSucceeded outcomes) exitFailure
 
 -- The default POSIX handler can terminate the process on a second Ctrl-C.
--- Deliver the first interruption once and let the existing cleanup finish.
-withLifecycleInterrupts :: Text -> IO a -> IO a
+-- Keep the handler through Client shutdown and the final diagnostic.
+withLifecycleInterrupts :: Command -> IO a -> IO a
 #ifdef mingw32_HOST_OS
 withLifecycleInterrupts _ runCheck = runCheck
 #else
-withLifecycleInterrupts name runCheck
-  | name `notElem` ["scratch-models", "residency"] = runCheck
-  | otherwise = do
+withLifecycleInterrupts (Run selection _ settings) runCheck
+  | target settings == Local
+  , (selected "scratch-models" Mutation || selected "residency" Residency) = do
       caller <- myThreadId
       sent <- newIORef False
       let notify = do
@@ -95,6 +95,9 @@ withLifecycleInterrupts name runCheck
             when first (throwTo caller UserInterrupt)
           install handler = installHandler keyboardSignal handler Nothing
       bracket (install (Catch notify)) install (const runCheck)
+  where
+    selected name permission = selection `elem` [All, Named name] && permission `elem` permissions settings
+withLifecycleInterrupts _ runCheck = runCheck
 #endif
 
 die :: Text -> IO a

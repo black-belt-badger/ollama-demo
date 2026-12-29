@@ -95,8 +95,9 @@ Use `--timeout`, `--headers-timeout` and `--idle-timeout` to change the
 per-call deadlines in seconds.
 
 During scratch and residency checks, Ctrl-C waits for the current mutation
-and its cleanup. On POSIX, pressing Ctrl-C again during these checks does
-not skip cleanup. The CLI allows half a second per cleanup message and for
+and its cleanup. On POSIX, a local run that opts into either workflow
+(including `all`) handles the first Ctrl-C and ignores repeats through the
+final interrupt message. The CLI allows half a second per cleanup line and for
 the final interrupt message. A stalled or closed stream can lose diagnostics.
 If cleanup could not be confirmed, check the printed tag before retrying.
 

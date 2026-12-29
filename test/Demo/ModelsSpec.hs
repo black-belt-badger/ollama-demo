@@ -22,10 +22,11 @@ import Demo.Models (inspectModel, pull, push, residency, scratch)
 import Demo.Runner (Settings(generationModel, pullModel, pushModel))
 import GHC.Conc (ThreadStatus(ThreadRunning), threadStatus)
 import qualified Network.Socket as Socket
-import qualified Network.Socket.ByteString as Socket
+import GHC.IO.Handle (hDuplicate)
+import GHC.IO.Handle.FD (fdToHandle)
 import System.Environment (getEnvironment)
 import System.Exit (ExitCode(..))
-import System.IO (IOMode(WriteMode), hClose)
+import System.IO (BufferMode(NoBuffering), hClose, hSetBuffering)
 import System.IO.Temp (withSystemTempDirectory)
 import System.Process
   ( CreateProcess(..), StdStream(CreatePipe, UseHandle), createPipe, getProcessExitCode, interruptProcessGroupOf
@@ -71,40 +72,10 @@ spec = describe "local model workflows" $ do
     result `shouldBe` Left "residency requires an empty running-model inventory (/api/ps)"
     map requestLine requests `shouldBe` ["GET /api/tags HTTP/1.1", "GET /api/ps HTTP/1.1"]
     readIORef inventory `shouldReturn` initial
-  it "unloads its model when Ctrl-C arrives after load and before unload" $ do
-    observation <- newEmptyMVar
-    release <- newEmptyMVar
-    psCalls <- newIORef (0 :: Int)
-    let respond request = case requestLine request of
-          "GET /api/tags HTTP/1.1" -> pure (200, installedModel)
-          "GET /api/ps HTTP/1.1" -> do
-            number <- atomicModifyIORef' psCalls (\n -> (n + 1, n))
-            if number == 1
-              then putMVar observation () >> takeMVar release >> pure (200, installedModel)
-              else pure (200, "{\"models\":[]}")
-          "POST /api/generate HTTP/1.1" -> case decodeStrict' (requestBody request) of
-            value | value == Just (keepAliveRequest "1m") -> pure (200, "{\"done\":true,\"done_reason\":\"load\"}")
-                  | value == Just (keepAliveRequest (Number 0)) -> pure (200, "{\"done\":true,\"done_reason\":\"unload\"}")
-            _ -> fail "unexpected residency request body"
-          _ -> fail "unexpected residency route"
-        command origin = (proc "ollama-demo" ["run", "residency", "--allow-residency",
-          "--endpoint", Text.unpack origin, "--model", "fixture", "--timeout", "2"])
-          { create_group = True, std_out = CreatePipe, std_err = CreatePipe }
-    (result, requests) <- withServer respond $ \origin -> timeout 6000000 $
-      withCreateProcess (command origin) $ \_ output errors child -> do
-        takeMVar observation
-        (interruptProcessGroupOf child >> waitForProcess child) `finally` putMVar release ()
-          >>= (`shouldBe` ExitFailure 130)
-        forM_ output $ \handle -> do
-          content <- BS.hGetContents handle
-          content `shouldSatisfy` BS.isInfixOf "After unload:"
-          content `shouldSatisfy` (not . BS.isInfixOf "PASS residency:")
-        forM_ errors $ \handle -> BS.hGetContents handle `shouldReturn` "Interrupted by Ctrl-C\n"
-    result `shouldBe` Just ()
-    map requestLine requests `shouldBe`
-      [ "GET /api/tags HTTP/1.1", "GET /api/ps HTTP/1.1", "POST /api/generate HTTP/1.1"
-      , "GET /api/ps HTTP/1.1", "POST /api/generate HTTP/1.1", "GET /api/ps HTTP/1.1"
-      ]
+  it "unloads its model when Ctrl-C arrives after load and before unload" $
+    checkInterruptedResidency CreatePipe (pure ())
+  it "unloads and exits 130 even if stdout stops accepting output after load" $
+    withOutputBuffer checkInterruptedResidency
   it "fails before inference for remote-backed models and malformed backing metadata" $ do
     mapM_ (\catalog -> do
       (result, requests) <- withReplies [catalog] (runExceptT . chat localSettings)
@@ -382,6 +353,48 @@ spec = describe "local model workflows" $ do
       map requestLine requests `shouldSatisfy` all (\route ->
         not (any (`BS.isPrefixOf` route) ["POST /api/copy ", "POST /api/create ", "DELETE /api/delete "]))
   where
+    checkInterruptedResidency :: StdStream -> IO () -> Expectation
+    checkInterruptedResidency sink blockOutput = do
+      observation <- newEmptyMVar
+      release <- newEmptyMVar
+      psCalls <- newIORef (0 :: Int)
+      let respond request = case requestLine request of
+            "GET /api/tags HTTP/1.1" -> pure (200, installedModel)
+            "GET /api/ps HTTP/1.1" -> do
+              number <- atomicModifyIORef' psCalls (\n -> (n + 1, n))
+              if number == 1
+                then putMVar observation () >> takeMVar release >> pure (200, installedModel)
+                else pure (200, "{\"models\":[]}")
+            "POST /api/generate HTTP/1.1" -> case decodeStrict' (requestBody request) of
+              value | value == Just (keepAliveRequest "1m") -> pure (200, "{\"done\":true,\"done_reason\":\"load\"}")
+                    | value == Just (keepAliveRequest (Number 0)) -> pure (200, "{\"done\":true,\"done_reason\":\"unload\"}")
+              _ -> fail "unexpected residency request body"
+            _ -> fail "unexpected residency route"
+          command origin = (proc "ollama-demo" ["run", "residency", "--allow-residency",
+            "--endpoint", Text.unpack origin, "--model", "fixture", "--timeout", "2"])
+            { create_group = True, std_out = sink, std_err = CreatePipe }
+      (result, requests) <- withServer respond $ \origin -> timeout 6000000 $
+        withCreateProcess (command origin) $ \_ output errors child -> do
+          timeout 3000000 (takeMVar observation) `shouldReturn` Just ()
+          blockOutput
+          (interruptProcessGroupOf child >> waitForProcess child) `finally` putMVar release ()
+            >>= (`shouldBe` ExitFailure 130)
+          forM_ output $ \handle -> do
+            content <- BS.hGetContents handle
+            content `shouldSatisfy` BS.isInfixOf "After unload:"
+            content `shouldSatisfy` (not . BS.isInfixOf "PASS residency:")
+          forM_ errors $ \handle -> do
+            content <- BS.hGetContents handle
+            case sink of
+              UseHandle _ -> do
+                content `shouldSatisfy` BS.isPrefixOf "Residency cleanup failed for "
+                content `shouldSatisfy` BS.isSuffixOf "\"output timed out\"\nInterrupted by Ctrl-C\n"
+              _ -> content `shouldBe` "Interrupted by Ctrl-C\n"
+      result `shouldBe` Just ()
+      map requestLine requests `shouldBe`
+        [ "GET /api/tags HTTP/1.1", "GET /api/ps HTTP/1.1", "POST /api/generate HTTP/1.1"
+        , "GET /api/ps HTTP/1.1", "POST /api/generate HTTP/1.1", "GET /api/ps HTTP/1.1"
+        ]
     installedModel = "{\"models\":[{\"name\":\"fixture:latest\"}]}"
     keepAliveRequest :: Value -> Value
     keepAliveRequest keepAlive = object
@@ -425,12 +438,21 @@ scratchCommand origin extra = proc "ollama-demo" $
 -- A connected socket lets us fill the child's output without assuming a
 -- particular pipe capacity. Keep its peer alive but unread until after exit.
 withFullOutput :: (StdStream -> Expectation) -> Expectation
-withFullOutput action =
+withFullOutput action = withOutputBuffer $ \sink fill -> fill >> action sink
+
+withOutputBuffer :: (StdStream -> IO () -> Expectation) -> Expectation
+withOutputBuffer action =
   bracket (Socket.socketPair Socket.AF_UNIX Socket.Stream Socket.defaultProtocol)
     (\(reader, writer) -> Socket.close reader `finally` Socket.close writer) $ \(_, writer) -> do
-      Socket.setSocketOption writer Socket.SendBuffer 4096
-      timeout 200000 (Socket.sendAll writer (BS.replicate 1048576 'x')) `shouldReturn` Nothing
-      bracket (Socket.socketToHandle writer WriteMode) hClose (action . UseHandle)
+      Socket.setSocketOption writer Socket.SendBuffer 65536
+      fd <- Socket.socketToFd writer
+      bracket (fdToHandle fd) hClose $ \handle -> do
+        hSetBuffering handle NoBuffering
+        -- The child can reset the shared file description to blocking mode.
+        let fill = do
+              Socket.setNonBlockIfNeeded fd
+              timeout 200000 (BS.hPut handle (BS.replicate 1048576 'x')) `shouldReturn` Nothing
+        bracket (hDuplicate handle) hClose $ \child -> action (UseHandle child) fill
 
 checkInterruptedScratch :: StdStream -> ScratchPhase -> Int -> Expectation
 checkInterruptedScratch sink interruptAt deleteStatus = do
@@ -472,6 +494,11 @@ checkInterruptedScratch sink interruptAt deleteStatus = do
       earlyExit <- getProcessExitCode child
       putMVar release ()
       earlyExit `shouldBe` Nothing
+      -- After successful deletion the final Ctrl-C message is the only
+      -- blocked write. A repeat here must still give a normal exit 130.
+      case (sink, deleteStatus) of
+        (UseHandle _, 200) -> threadDelay 100000 >> interruptProcessGroupOf child
+        _ -> pure ()
       waitForProcess child `shouldReturn` ExitFailure 130
       forM_ output $ \handle -> do
         content <- BS.hGetContents handle
