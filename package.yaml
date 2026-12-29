@@ -33,6 +33,7 @@ extra-doc-files:
   - README.md
   - CHANGELOG.md
   - CONTRIBUTING.md
+  - SECURITY.md
   - app/Main.hs
   - ci/archive-inputs.json
   - ci/check-archive-provenance.py

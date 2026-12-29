@@ -4,6 +4,7 @@ CHANGELOG.md
 CONTRIBUTING.md
 LICENSE
 README.md
+SECURITY.md
 app/Main.hs
 ci/CheckDocLinks.hs
 ci/build-hackage-docs.sh

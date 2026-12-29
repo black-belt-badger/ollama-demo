@@ -1,5 +1,8 @@
 # Contributing to Ollama Demo
 
+For a suspected security issue, [contact the maintainer privately](SECURITY.md)
+before posting logs or opening a public issue.
+
 Use the [Haskell working agreement](.agents/workflow-v1.md). Link the
 numbered branch through the owning issue's Development section. Read
 [AGENTS.md](https://github.com/black-belt-badger/ollama-demo/blob/main/AGENTS.md),
