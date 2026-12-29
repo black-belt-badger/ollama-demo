@@ -20,6 +20,12 @@ The [Demo #76](https://github.com/black-belt-badger/ollama-demo/issues/76)
 change adds an offline `list --target local|cloud` filter to the checkout.
 Plain `list` retains the full catalogue. The filter is unreleased.
 
+[Demo #80](https://github.com/black-belt-badger/ollama-demo/issues/80#issuecomment-8201621261)
+limits POSIX shutdown to a single ten-second budget from the first Ctrl-C
+for opted-in local scratch and residency commands, including bulk runs.
+See [shutdown behavior](../docs/user/README.md#local-ollama) for the limits
+on remote cleanup and output.
+
 Residency requires an explicit opt-in and an empty initial running inventory.
 The CLI checks runner backing for native inference and runner embedding,
 and lists embeddings as a local workflow.

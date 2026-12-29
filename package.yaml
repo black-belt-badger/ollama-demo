@@ -86,6 +86,9 @@ executables:
     main: Main.hs
     ghc-options: -threaded
     source-dirs: app
+    when:
+      - condition: "!os(windows)"
+        dependencies: [unix ^>= 2.8]
     dependencies:
       - mtl ^>= 2.3
       - demo-workflows

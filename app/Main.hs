@@ -1,3 +1,4 @@
+{-# LANGUAGE CPP #-}
 {-# LANGUAGE OverloadedStrings #-}
 
 -- | Run integration checks against an Ollama server with the installed
@@ -20,8 +21,17 @@ import qualified Ollama.Native.Client as Client
 import Options.Applicative
 import System.Environment (lookupEnv)
 import System.Exit (ExitCode(..), exitFailure, exitWith)
-import System.IO (BufferMode(LineBuffering), hSetBuffering, stderr, stdout)
+import System.IO (BufferMode(NoBuffering), hSetBuffering, stderr, stdout)
 import Text.Read (readMaybe)
+#ifndef mingw32_HOST_OS
+import Control.Concurrent (forkIO, myThreadId, threadDelay, throwTo)
+import Control.Exception (bracket)
+import Data.IORef (atomicModifyIORef', newIORef)
+import Data.Word (Word64)
+import GHC.Clock (getMonotonicTimeNSec)
+import System.Posix.Process (exitImmediately)
+import System.Posix.Signals (Handler(Catch), installHandler, keyboardSignal)
+#endif
 
 data Command = List (Maybe Target) | Run Selection Connection Settings
 
@@ -35,11 +45,14 @@ data Connection = Connection
 -- | Parse a command, then list workflows or run the selected checks.
 main :: IO ()
 main = do
-  hSetBuffering stdout LineBuffering
-  (execParser options >>= execute) `catch` interrupt
+  -- Never leave a timed-out cleanup line buffered for the runtime to
+  -- flush again (without a deadline) on exit.
+  hSetBuffering stdout NoBuffering
+  commandLine <- execParser options `catch` interrupt
+  withLifecycleInterrupts commandLine (execute commandLine `catch` interrupt)
   where
     interrupt UserInterrupt = do
-      Text.hPutStrLn stderr "Interrupted by Ctrl-C"
+      _ <- cleanupLine stderr "Interrupted by Ctrl-C"
       exitWith (ExitFailure 130)
     interrupt other = throwIO other
 
@@ -68,6 +81,52 @@ execute (Run selection connection settings) = do
             <> shown (length [() | Skip _ <- outcomes]) <> " skipped"
       Text.putStrLn counts
       unless (outcomeSucceeded outcomes) exitFailure
+
+-- The default POSIX handler can terminate the process on a second Ctrl-C.
+-- Keep the handler through Client shutdown and the final diagnostic.
+withLifecycleInterrupts :: Command -> IO a -> IO a
+#ifdef mingw32_HOST_OS
+withLifecycleInterrupts _ runCheck = runCheck
+#else
+withLifecycleInterrupts (Run selection _ settings) runCheck
+  | target settings == Local
+  , (selected "scratch-models" Mutation || selected "residency" Residency) = do
+      caller <- myThreadId
+      sent <- newIORef False
+      let notify = do
+            started <- getMonotonicTimeNSec
+            first <- atomicModifyIORef' sent (\old -> (True, not old))
+            when first $ do
+              -- throwTo can block while the caller waits uninterruptibly
+              -- for a mutation. Arm the process deadline before delivery.
+              armShutdownTimer started
+              throwTo caller UserInterrupt
+          install handler = installHandler keyboardSignal handler Nothing
+      bracket (install (Catch notify)) install (const runCheck)
+  where
+    selected name permission = selection `elem` [All, Named name] && permission `elem` permissions settings
+withLifecycleInterrupts _ runCheck = runCheck
+
+-- The timer belongs to the CLI process. A normal exit ends both threads.
+-- Keep the warning independent so a blocked handle cannot delay exit.
+armShutdownTimer :: Word64 -> IO ()
+armShutdownTimer started = do
+  let deadline = started + 10 * second
+      second = 1000000000
+      beforeEnd millis = do
+        now <- getMonotonicTimeNSec
+        let targetTime = deadline - millis * 1000000
+        when (now < targetTime) $
+          threadDelay (fromIntegral ((targetTime - now) `div` 1000))
+  -- Reserve the last 150 ms for scheduling and process teardown.
+  _ <- forkIO $ beforeEnd 150 >> exitImmediately (ExitFailure 130)
+  _ <- forkIO $ do
+    beforeEnd 750
+    _ <- cleanupLine stderr
+      "Interrupted by Ctrl-C. Nearing the 10-second limit with cleanup unconfirmed. Check any printed scratch tag and running models."
+    pure ()
+  pure ()
+#endif
 
 die :: Text -> IO a
 die problem = Text.hPutStrLn stderr problem >> exitFailure

@@ -312,6 +312,15 @@ For residency, start with an empty `/api/ps` inventory, supply
 `--allow-residency`, and interrupt after load while a running-model inventory
 read is pending. Check that the CLI requests unload and confirms absence
 before exiting 130.
+
+For the POSIX shutdown limit, time the child from the first Ctrl-C with
+a monotonic clock. Let Copy finish after two seconds, then hold Delete
+past ten seconds. Repeat Ctrl-C during Delete. Check for the scratch tag,
+an unconfirmed cleanup warning, no pass and exit 130 within ten seconds
+of the first press. Repeat with a stalled residency load and a full stderr
+pipe. Keep the reader open without draining it until the process exits.
+Use an independent process timeout to contain a regression.
+
 The Hspec suite uses loopback HTTP fixtures and requires no Ollama service,
 models or credentials.
 
