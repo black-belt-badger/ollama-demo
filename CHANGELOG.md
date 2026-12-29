@@ -1,6 +1,14 @@
 # Changelog
 
-## 0.1.1.0 (unreleased candidate)
+## 0.1.1.1 (unreleased candidate)
+
+- On POSIX, the first Ctrl-C starts one ten-second shutdown budget for
+  opted-in local scratch and residency runs, including `run all`. Repeated
+  interrupts do not reset it. The CLI exits 130 even if a request or output
+  is blocked. A remote mutation may still complete after exit.
+- Include the private reporting policy in the source distribution.
+
+## 0.1.1.0
 
 - Filter the offline workflow catalogue with `ollama-demo list --target local`
   or `ollama-demo list --target cloud`. Plain `list` still shows every workflow.

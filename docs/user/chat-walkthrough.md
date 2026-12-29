@@ -8,9 +8,9 @@
 
 ## Install and run the CLI
 
-To install [the published CLI](https://hackage.haskell.org/package/ollama-demo-0.1.0.0),
+To install [the published 0.1.1.0 CLI](https://hackage.haskell.org/package/ollama-demo-0.1.1.0),
 use `cabal update` and
-`cabal install ollama-demo-0.1.0.0` with a supported GHC (9.10.2 or
+`cabal install ollama-demo-0.1.1.0` with a supported GHC (9.10.2 or
 9.10.3) and Cabal on PATH. Add Cabal's executable directory to PATH.
 The [package-index verification procedure](../verification.md#release-dependencies-from-the-package-index)
 checks the selected API and Client versions.
@@ -23,15 +23,15 @@ stack install ollama-demo --local-bin-path "$PWD/.stack-work/guide-bin"
 export PATH="$PWD/.stack-work/guide-bin:$PATH"
 ```
 
-To install from candidate source archives before publication, use GHC 9.10.3
-and cabal-install 3.16.1.0. In a fresh directory outside other Cabal projects,
-place the three matching archives together and run:
+To try the [bounded Ctrl-C behavior](README.md#local-ollama) before
+publication, use the Demo 0.1.1.1 source archive with the published API
+and Client. Use GHC 9.10.3 and cabal-install 3.16.1.0. Place the Demo
+archive in a fresh directory outside other Cabal projects and run these commands.
 
 ```bash
 cat > cabal.project <<'EOF'
-packages: ollama-api-0.1.3.0.tar.gz
-          ollama-client-0.1.0.0.tar.gz
-          ollama-demo-0.1.1.0.tar.gz
+packages: ./ollama-demo-0.1.1.1.tar.gz
+constraints: ollama-api == 0.1.3.0, ollama-client == 0.1.0.0
 EOF
 mkdir -p bin
 cabal install exe:ollama-demo --install-method=copy --installdir="$PWD/bin"
@@ -39,8 +39,8 @@ export PATH="$PWD/bin:$PATH"
 ```
 
 Cabal may need a package index and downloads for the other dependencies.
-Record the source revisions and hashes of the three archives so the same
-candidate can be tested again.
+Record the Demo archive hash, index state and resolved library hashes
+so the same candidate can be tested again.
 
 The following commands need no Ollama server, models or credentials.
 
