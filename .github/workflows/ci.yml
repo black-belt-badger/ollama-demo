@@ -74,14 +74,15 @@ jobs:
         run: |
           bash ci/test-revision-gate.sh
           bash ci/test-pair.sh
-          python3 -B ci/test-archive-provenance.py
       - name: Cache compiled Stack dependencies
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.stack/snapshots
-          key: stack-snapshots-v1-ubuntu-24.04-${{ runner.arch }}-ghc-${{ matrix.ghc }}-stack-3.11.1-${{ hashFiles('package.yaml', 'stack.yaml', 'stack.yaml.lock') }}
+          key: stack-snapshots-v1-ubuntu-24.04-${{ runner.arch }}-ghc-${{ matrix.ghc }}-stack-3.11.1-${{ hashFiles('package.yaml', 'stack.yaml', 'stack.yaml.lock', 'ci/archive-provenance/stack.yaml.lock') }}
           restore-keys: |
             stack-snapshots-v1-ubuntu-24.04-${{ runner.arch }}-ghc-${{ matrix.ghc }}-stack-3.11.1-
+      - name: Check archive provenance controls
+        run: bash ci/check-archive-provenance.sh --self-test
       - name: Verify source distributions and executables
         env:
           EXPECTED_SHA: ${{ matrix.revision == 'head' && github.event.pull_request.head.sha || github.sha }}

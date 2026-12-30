@@ -6,10 +6,13 @@ LICENSE
 README.md
 SECURITY.md
 app/Main.hs
+ci/ArchiveProvenance.hs
 ci/CheckDocLinks.hs
 ci/build-hackage-docs.sh
 ci/archive-inputs.json
-ci/check-archive-provenance.py
+ci/archive-provenance/stack.yaml
+ci/archive-provenance/stack.yaml.lock
+ci/check-archive-provenance.sh
 ci/check-consumer.sh
 ci/check-doc-links.sh
 ci/check-pair.sh

@@ -249,7 +249,7 @@ revision-zero archive and descriptor hashes, and the same-version candidate
 commits and hashes. The release pins and plan/receipt approach come from
 [Arkalos's joint check](https://github.com/black-belt-badger/arkalos/tree/main/checks/joint).
 
-Use GHC 9.10.3, cabal-install 3.16.1.0, Python 3.12+, Git and Bash. Prepare
+Use GHC 9.10.3, cabal-install 3.16.1.0, Stack 3.11.1, Git, Bash and GNU tar. Prepare
 a secure Hackage cache with `cabal update` if needed. The build can fetch
 public packages missing from that cache. The CLI checks use an empty
 environment and loopback fixtures, so they need no credentials or Ollama
@@ -260,12 +260,12 @@ the commits with `git archive` and runs `cabal sdist` on those exports.
 # Choose a writable, executable temporary directory for the replay.
 TMPDIR=$(mktemp -d) || exit 1
 export TMPDIR
-python3 -B ci/check-archive-provenance.py \
+bash ci/check-archive-provenance.sh \
   --repos "$HOME/Projects/black-belt-badger/repos" \
   --cache "${CABAL_DIR:-$HOME/.cabal}/packages"
 ```
 
-The [replay](../ci/check-archive-provenance.py) uses a clean Cabal store shared
+The [replay](../ci/check-archive-provenance.sh) uses a clean Cabal store shared
 only within this run. Each case unpacks the same Demo sdist into a new project
 and stages the CLI from that project's built executable component. The
 verifier checks the actual CLI, workflows and Client dependency edges, plus
@@ -291,7 +291,10 @@ claim at index state `2026-12-23T16:31:37Z` records the following fields
 | Archive SHA-256 | `de18e30528b2…` | `82e4d4c321d8…` |
 | Descriptor SHA-256 | `70da8e27dc5c…` | `5a446f9d9493…` |
 
-The CI matrix runs the deterministic comparison tests. Run the full replay
+The CI matrix runs the deterministic controls with
+`bash ci/check-archive-provenance.sh --self-test`. The shipped Stack plan
+pins `cabal-origin` for plan parsing, origin, binary and receipt checks.
+Run the full replay
 for release evidence. Keep machine-local paths in the retained run directory
 when sharing an abbreviated record.
 
