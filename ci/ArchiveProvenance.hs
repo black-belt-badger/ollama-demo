@@ -38,6 +38,7 @@ import Verification.Cabal.Plan
 main :: IO ()
 main = do
   hSetBuffering stdout LineBuffering
+  mapM_ unsetEnv ["TAR_OPTIONS", "GZIP"]
   args <- getArgs
   result <- tryIOError $ case args of
     [_, "--help"] -> putStrLn usage
@@ -258,7 +259,7 @@ replay ci (Options repoDir cacheDir jobs) = do
   tmp <- getTemporaryDirectory >>= canonicalizePath
   work <- mkdtemp (tmp </> "ollama-demo-archives.")
   putStrLn ("Archive provenance evidence at " ++ work)
-  mapM_ unsetEnv ["GHC_PACKAGE_PATH", "CABAL_CONFIG", "OLLAMA_API_KEY", "TAR_OPTIONS", "GZIP"]
+  mapM_ unsetEnv ["GHC_PACKAGE_PATH", "CABAL_CONFIG", "OLLAMA_API_KEY"]
   setEnv "GHC_ENVIRONMENT" "-"
   setEnv "CABAL_DIR" (work </> "cabal")
   forM_ [("ghc", "9.10.3"), ("cabal", "3.16.1.0")] $ \(command, wanted) -> do

@@ -51,16 +51,21 @@ Cabal file, the changelog heading and the candidate filenames in the Chat
 walkthrough and verification guide. This receipt stays outside the sdist.
 
 Run the blocks in order in Bash on Linux with GHC 9.10.3, cabal-install
-3.16.1.0, Python 3.12+, curl and GNU tools. Use a writable, executable
-temporary directory outside the checkout. The first block recreates the
-retained archive at `$work/ollama-demo-0.1.1.0.tar.gz` and checks its SHA-256.
-Keep that file. Any digest change needs a fresh rehearsal.
+3.16.1.0, Stack 3.11.1, jq, curl and GNU tools. Use a writable, executable
+temporary directory outside the checkout. Run the first block from the
+historical proposal checkout to recreate the retained archive at
+`$work/ollama-demo-0.1.1.0.tar.gz` and check its SHA-256. Keep that file. Any
+digest change needs a fresh rehearsal.
+
+Set `checker_repo` to an absolute path to a separate, current Demo checkout
+that contains `ci/check-archive-provenance.sh`. The current checkout supplies
+the verifier for both historical archives.
 
 ```bash
 set -euo pipefail
 unset GHC_PACKAGE_PATH OLLAMA_API_KEY
 export GHC_ENVIRONMENT=-
-repo=$(pwd -P)
+checker_repo=/absolute/path/to/current/ollama-demo
 work=$(mktemp -d)
 work=$(realpath "$work")
 echo "$work"
@@ -102,7 +107,7 @@ EOF
 done
 # Use the checker from the current Demo checkout and jq to read its evidence.
 for version in 0.1.0.0 0.1.1.0; do
-  bash "$repo/ci/check-archive-provenance.sh" --inspect \
+  bash "$checker_repo/ci/check-archive-provenance.sh" --inspect \
     "$work/$version" "$work/store" "$cache" "$work/$version/ollama-demo-$version" \
     > "$work/$version/provenance.json"
   jq -r --arg version "$version" '.observed[] | [$version, .unit, .sha256] | @tsv' \
