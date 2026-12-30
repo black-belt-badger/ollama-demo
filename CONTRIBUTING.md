@@ -49,6 +49,21 @@ The optional plan uses the revision-zero Hackage releases of Ollama API
 0.1.3.0 and Client 0.1.0.0 with their compatible autodocodec pair. The
 default plan uses LTS 24.67 and the reviewed Git revisions.
 
+## Check the Python inventory
+
+From a clean Git checkout with GHC 9.10.3 on `PATH`, run:
+
+```bash
+bash ci/verify.sh --python-guard --system-ghc --no-install-ghc --compiler ghc-9.10.3
+```
+
+The shared guard checks the Git index and the exact Cabal and Stack source
+distributions from that run against the empty baseline. CI checks the PR
+head and proposed merge against the PR base, and pushes to main against the
+previous main tip. Locally it compares with HEAD unless `PYTHON_GUARD_BASE`
+names a fetched full commit ID. The first adoption uses the reviewed empty
+baseline against the pre-guard tip.
+
 ## Review and handoff
 
 Use the [CLI reviewer brief](.agents/agents/haskell-reviewer.md). Inspect the

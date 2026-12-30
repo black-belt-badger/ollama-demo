@@ -28,6 +28,7 @@ jobs:
         with:
           ref: ${{ matrix.revision == 'head' && github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+          fetch-depth: ${{ matrix.ghc == '9.10.3' && '0' || '1' }}
       - name: Locate runner compiler cache
         id: ghc-cache
         shell: bash
@@ -78,7 +79,7 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.stack/snapshots
-          key: stack-snapshots-v1-ubuntu-24.04-${{ runner.arch }}-ghc-${{ matrix.ghc }}-stack-3.11.1-${{ hashFiles('package.yaml', 'stack.yaml', matrix.ghc == '9.12.5' && 'stack-lts-25.3.yaml.lock' || 'stack.yaml.lock', 'ci/archive-provenance/stack.yaml.lock') }}
+          key: stack-snapshots-v1-ubuntu-24.04-${{ runner.arch }}-ghc-${{ matrix.ghc }}-stack-3.11.1-${{ hashFiles('package.yaml', 'stack.yaml', matrix.ghc == '9.12.5' && 'stack-lts-25.3.yaml.lock' || 'stack.yaml.lock', 'ci/archive-provenance/stack.yaml.lock') }}${{ matrix.ghc == '9.10.3' && hashFiles('ci/python-guard/stack.yaml.lock') || '' }}
           restore-keys: |
             stack-snapshots-v1-ubuntu-24.04-${{ runner.arch }}-ghc-${{ matrix.ghc }}-stack-3.11.1-
       - name: Check archive provenance controls
@@ -87,10 +88,13 @@ jobs:
       - name: Verify source distributions and executables
         env:
           EXPECTED_SHA: ${{ matrix.revision == 'head' && github.event.pull_request.head.sha || github.sha }}
+          PYTHON_GUARD_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           plan=()
           if [[ "$GHC_VERSION" == 9.12.5 ]]; then
             plan=(--lts-25.3)
+          elif [[ "$GHC_VERSION" == 9.10.3 ]]; then
+            plan=(--python-guard)
           fi
           bash ci/verify.sh "${plan[@]}" --system-ghc --no-install-ghc --compiler "ghc-$GHC_VERSION"
       - name: Save GHC installation from main
