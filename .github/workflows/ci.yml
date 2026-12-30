@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ghc: ['9.10.2', '9.10.3']
+        ghc: ['9.10.2', '9.10.3', '9.12.5']
         revision: ${{ fromJSON(github.event_name == 'pull_request' && '["head","merge"]' || '["head"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -78,16 +78,21 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.stack/snapshots
-          key: stack-snapshots-v1-ubuntu-24.04-${{ runner.arch }}-ghc-${{ matrix.ghc }}-stack-3.11.1-${{ hashFiles('package.yaml', 'stack.yaml', 'stack.yaml.lock', 'ci/archive-provenance/stack.yaml.lock') }}
+          key: stack-snapshots-v1-ubuntu-24.04-${{ runner.arch }}-ghc-${{ matrix.ghc }}-stack-3.11.1-${{ hashFiles('package.yaml', 'stack.yaml', matrix.ghc == '9.12.5' && 'stack-lts-25.3.yaml.lock' || 'stack.yaml.lock', 'ci/archive-provenance/stack.yaml.lock') }}
           restore-keys: |
             stack-snapshots-v1-ubuntu-24.04-${{ runner.arch }}-ghc-${{ matrix.ghc }}-stack-3.11.1-
       - name: Check archive provenance controls
+        if: matrix.ghc != '9.12.5'
         run: bash ci/check-archive-provenance.sh --self-test
       - name: Verify source distributions and executables
         env:
           EXPECTED_SHA: ${{ matrix.revision == 'head' && github.event.pull_request.head.sha || github.sha }}
         run: |
-          bash ci/verify.sh --system-ghc --no-install-ghc --compiler "ghc-$GHC_VERSION"
+          plan=()
+          if [[ "$GHC_VERSION" == 9.12.5 ]]; then
+            plan=(--lts-25.3)
+          fi
+          bash ci/verify.sh "${plan[@]}" --system-ghc --no-install-ghc --compiler "ghc-$GHC_VERSION"
       - name: Save GHC installation from main
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.restore-ghc.outputs.cache-hit != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4

@@ -13,7 +13,7 @@ category: AI, Testing
 author: Marek Dudek
 maintainer: "Marek Dudek <marek.dudek@gmail.com>"
 copyright: "2026 Marek Dudek"
-tested-with: GHC == 9.10.2, GHC == 9.10.3
+tested-with: GHC == 9.10.2, GHC == 9.10.3, GHC == 9.12.5
 license: MIT
 license-file: LICENSE
 github: black-belt-badger/ollama-demo
@@ -64,9 +64,11 @@ extra-doc-files:
   - src/Demo/*.hs
   - stack.yaml
   - stack.yaml.lock
+  - stack-lts-25.3.yaml
+  - stack-lts-25.3.yaml.lock
   - test/Demo/*.hs
 ghc-options: [-Wall, -Wcompat]
-dependencies: [base >= 4.20 && < 4.21]
+dependencies: [base >= 4.20 && < 4.22]
 internal-libraries:
   demo-workflows:
     verbatim:
@@ -97,7 +99,7 @@ executables:
       - mtl ^>= 2.3
       - demo-workflows
       - ollama-client ^>= 0.1.0.0
-      - optparse-applicative ^>= 0.18
+      - optparse-applicative >= 0.18 && < 0.20
       - text ^>= 2.1
 tests:
   spec:

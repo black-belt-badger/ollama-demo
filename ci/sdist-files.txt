@@ -10,7 +10,9 @@ ci/ArchiveProvenance.hs
 ci/CheckDocLinks.hs
 ci/build-hackage-docs.sh
 ci/archive-inputs.json
-ci/archive-provenance/stack.yaml
+ci/archive-provenance/stack-lts-25.3.yaml
+stack-lts-25.3.yaml.lock
+stack.yaml
 ci/archive-provenance/stack.yaml.lock
 ci/check-archive-provenance.sh
 ci/check-consumer.sh
@@ -44,6 +46,8 @@ src/Demo/Models.hs
 src/Demo/Runner.hs
 src/Demo/Services.hs
 src/Demo/Workflows.hs
+stack-lts-25.3.yaml
+stack-lts-25.3.yaml.lock
 stack.yaml
 stack.yaml.lock
 test/Demo/ExchangeSpec.hs

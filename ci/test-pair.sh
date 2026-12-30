@@ -38,4 +38,12 @@ reject "$(jq '. + [.[0]]' <<< "$graph")" "$mismatch"
 reject "$(jq '.[0].location.type = "hackage"' <<< "$graph")" 'Expected a Git root'
 export client_api="$api_unit-stale"
 reject "$graph" 'Client and Demo use different API units'
+unset client_api
+hackage_graph=$(jq 'map(.location = {type: "hackage",
+  url: ("https://hackage.haskell.org/package/" + .name + "-" + .version)})' <<< "$graph")
+bash check-pair.sh --hackage <<< "$hackage_graph" >/dev/null
+if output=$(bash check-pair.sh --hackage <<< "$graph" 2>&1) || [[ $output != *'Expected a Hackage source'* ]]; then
+  printf 'Expected rejection of a same-version Git source in the Hackage plan, got %s\n' "$output" >&2
+  exit 1
+fi
 printf 'Dependency pair fixtures passed.\n'

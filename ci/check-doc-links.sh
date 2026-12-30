@@ -13,7 +13,12 @@ elif [[ ${1-} == --check-haddock || ${1-} == --prepare-haddock ]]; then
   shift 2
 fi
 
-stack_project=(stack "$@" --stack-yaml "$root/stack.yaml" --lock-file error-on-write)
+stack_plan=stack.yaml
+if [[ ${1-} == --lts-25.3 ]]; then
+  stack_plan=stack-lts-25.3.yaml
+  shift
+fi
+stack_project=(stack "$@" --stack-yaml "$root/$stack_plan" --lock-file error-on-write)
 packages=(-package=network-uri -package=tagsoup "-i$root/ci/support")
 # Use the restored package database directly when both libraries are present.
 # Resolving build targets can load the Hackage index even for installed libraries.
