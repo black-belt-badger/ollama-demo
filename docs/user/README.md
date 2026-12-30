@@ -16,10 +16,9 @@ ollama-demo run --help
 
 ## List workflows
 
-Plain `list` shows every workflow. With the CLI built from this checkout,
-filter by the service you plan to use. The published
-[`0.1.0.0`](https://hackage.haskell.org/package/ollama-demo-0.1.0.0)
-supports only the unfiltered list.
+Plain `list` shows every workflow. Starting with
+[`0.1.1.0`](https://hackage.haskell.org/package/ollama-demo-0.1.1.0),
+you can filter by the service you plan to use.
 
 ```bash
 ollama-demo list --target local
@@ -94,6 +93,7 @@ four Chat calls per normal tool loop.
 Use `--timeout`, `--headers-timeout` and `--idle-timeout` to change the
 per-call deadlines in seconds.
 
+The following shutdown behavior requires Demo 0.1.1.1 or later.
 On POSIX, the first Ctrl-C starts a **single ten-second shutdown budget**
 for local `scratch-models --allow-mutations` and `residency --allow-residency`
 runs. This also applies throughout a local `run all` with either opt-in.

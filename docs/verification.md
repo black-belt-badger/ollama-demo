@@ -77,7 +77,7 @@ and source contents, and builds and tests the extracted candidate and stages
 its executable.
 
 ```bash
-EXPECTED_SHA=$(git rev-parse HEAD) bash ci/verify.sh --candidate /path/to/ollama-demo-0.1.1.0.tar.gz
+EXPECTED_SHA=$(git rev-parse HEAD) bash ci/verify.sh --candidate /path/to/ollama-demo-0.1.1.1.tar.gz
 ```
 
 `EXPECTED_SHA` requires a clean checkout at the supplied full Git revision.
@@ -100,7 +100,7 @@ API and Client, invoke the bundled builder. Pass an output directory for the
 checked archive.
 
 ```bash
-bash ollama-demo-0.1.1.0/ci/build-hackage-docs.sh prepared-docs
+bash ollama-demo-0.1.1.1/ci/build-hackage-docs.sh prepared-docs
 ```
 
 The builder selects the executable in Hackage mode and uses neutral installation
@@ -167,7 +167,7 @@ distributions and an installed executable named `ollama-demo`. Use a
 supported GHC and cached Cabal index.
 
 ```bash
-bash ci/check-consumer.sh /path/to/unpacked/ollama-demo-0.1.1.0 \
+bash ci/check-consumer.sh /path/to/unpacked/ollama-demo-0.1.1.1 \
   /path/to/unpacked/ollama-api-0.1.3.0 /path/to/unpacked/ollama-client-0.1.0.0 \
   /path/to/bin/ollama-demo
 ```
@@ -216,8 +216,8 @@ require an appropriate server, models, account, registry or permission.
 
 ### Release dependencies from the package index
 
-The [published CLI](https://hackage.haskell.org/package/ollama-demo-0.1.0.0)
-was [installed from Hackage](https://github.com/black-belt-badger/ollama-demo/issues/12#issuecomment-8000745686)
+The [0.1.1.0 CLI](https://hackage.haskell.org/package/ollama-demo-0.1.1.0)
+was [installed from Hackage](https://github.com/black-belt-badger/ollama-demo/issues/85#issuecomment-8197755873)
 with API 0.1.3.0 and Client 0.1.0.0. To check package-index resolution
 again, unpack the Demo archive into a fresh directory and run the following
 inside its root. Set the constraints to the intended releases.

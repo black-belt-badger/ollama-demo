@@ -42,3 +42,11 @@ from [`abc5521`](https://github.com/black-belt-badger/ollama-demo/tree/v0.1.0.0)
 The permanent source SHA-256 is
 `452a7b1065d52a97fdc52d9766026f4f6ee05dcb71dc7b10cbc61e930cf91def`.
 The shared version number alone cannot identify the tested inputs.
+
+## Demo 0.1.1.0
+
+[Demo #85](https://github.com/black-belt-badger/ollama-demo/issues/85#issuecomment-8197755873)
+records publication from [`f2f630f`](https://github.com/black-belt-badger/ollama-demo/commit/f2f630f6a6798027ce1e990680da1db1cf451267).
+The indexed archive and standalone descriptor matched the candidate.
+The installed catalogue showed 28 workflows without a filter, 28 for local
+and 11 for Cloud. These checks used published API 0.1.3.0 and Client 0.1.0.0.

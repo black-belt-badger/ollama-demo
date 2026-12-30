@@ -16,9 +16,10 @@ sublibrary. The shipped
 and evidence for each registry entry. Offline Hspec compares the identifiers
 in its rendered Workflow column with the registry and CLI listing.
 
-The [Demo #76](https://github.com/black-belt-badger/ollama-demo/issues/76)
-change adds an offline `list --target local|cloud` filter to the checkout.
-Plain `list` retains the full catalogue. The filter is unreleased.
+The [Demo 0.1.1.0 release](https://github.com/black-belt-badger/ollama-demo/issues/85#issuecomment-8197755873)
+includes the offline `list --target local|cloud` filter. Plain `list` retains
+the full catalogue. [Demo #93](https://github.com/black-belt-badger/ollama-demo/issues/93)
+prepares 0.1.1.1 for review with the published API and Client.
 
 [Demo #80](https://github.com/black-belt-badger/ollama-demo/issues/80#issuecomment-8201621261)
 limits POSIX shutdown to a single ten-second budget from the first Ctrl-C
@@ -41,9 +42,10 @@ It can also consume the exact Cabal candidate and enforce a clean Git revision. 
 
 ## Release and live verification
 
-[`ollama-demo` 0.1.0.0](https://hackage.haskell.org/package/ollama-demo-0.1.0.0)
-is available on Hackage.
-The [release record (#12)](https://github.com/black-belt-badger/ollama-demo/issues/12#issuecomment-8000745686)
+[`ollama-demo` 0.1.1.0](https://hackage.haskell.org/package/ollama-demo-0.1.1.0)
+is available on Hackage. Its shutdown behavior predates #80.
+
+The [earlier 0.1.0.0 release record (#12)](https://github.com/black-belt-badger/ollama-demo/issues/12#issuecomment-8000745686)
 links tag `v0.1.0.0` at `abc5521` to the permanent archive. A clean install
 with published API 0.1.3.0 and Client 0.1.0.0 passed CLI checks including
 all 28 workflow entries and loopback Chat.

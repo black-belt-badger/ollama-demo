@@ -1,5 +1,5 @@
 name: ollama-demo
-version: 0.1.1.0
+version: 0.1.1.1
 synopsis: Command-line integration checks for Ollama
 description: |
   Exercise local and cloud Ollama workflows through the Haskell Ollama Client,
