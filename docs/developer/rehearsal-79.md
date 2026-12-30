@@ -100,25 +100,20 @@ write-ghc-environment-files: never
 EOF
   (cd "$version" && cabal --config-file="$work/cabal.config" build -j4 --enable-tests exe:ollama-demo test:spec)
 done
-python3 -B - "$repo" "$cache" <<'PY'
-import runpy, shutil, sys
-from pathlib import Path
-v = runpy.run_path(sys.argv[1] + "/ci/check-archive-provenance.py")
-root = Path.cwd()
-for version in ("0.1.0.0", "0.1.1.0"):
-    project = root / version
-    observed, (cli, spec) = v["inspect_plan"](
-        project, root / "store", Path(sys.argv[2]), project / ("ollama-demo-" + version))
-    v["verify_sources"](v["expected_sources"](root), observed)
-    for actual in observed.values():
-        print(version, actual["unit"], actual["sha256"])
-    (project / "bin").mkdir()
-    shutil.copy2(cli, project / "bin/ollama-demo")
-PY
+# Use the checker from the current Demo checkout and jq to read its evidence.
+for version in 0.1.0.0 0.1.1.0; do
+  bash "$repo/ci/check-archive-provenance.sh" --inspect \
+    "$work/$version" "$work/store" "$cache" "$work/$version/ollama-demo-$version" \
+    > "$work/$version/provenance.json"
+  jq -r --arg version "$version" '.observed[] | [$version, .unit, .sha256] | @tsv' \
+    "$work/$version/provenance.json"
+  mkdir "$work/$version/bin"
+  cp -- "$(jq -r '.cli' "$work/$version/provenance.json")" "$work/$version/bin/ollama-demo"
+done
 ```
 
 Both `dist-newstyle/cache/plan.json` files selected the same secure Hackage
-`repo-tar` units. The [provenance checks](../../ci/check-archive-provenance.py)
+`repo-tar` units. The [provenance checks](../../ci/check-archive-provenance.sh)
 verified the CLI → workflows and Client, workflows → API and Client, and
 Client → same API edges. Both installed `cabal-hash.txt` receipts matched
 the plans. The archives and revision-zero descriptors matched the

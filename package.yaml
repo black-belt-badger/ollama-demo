@@ -23,6 +23,9 @@ verbatim:
   cabal-version: 3.0
 extra-source-files:
   - ci/CheckDocLinks.hs
+  - ci/ArchiveProvenance.hs
+  - ci/archive-provenance/stack.yaml
+  - ci/archive-provenance/stack.yaml.lock
   - ci/build-hackage-docs.sh
   - ci/check-doc-links.sh
   - ci/test-doc-links.sh
@@ -36,7 +39,7 @@ extra-doc-files:
   - SECURITY.md
   - app/Main.hs
   - ci/archive-inputs.json
-  - ci/check-archive-provenance.py
+  - ci/check-archive-provenance.sh
   - ci/check-consumer.sh
   - ci/check-pair.sh
   - ci/consumer/Main.hs
