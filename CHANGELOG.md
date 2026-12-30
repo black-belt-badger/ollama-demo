@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.1.1 (unreleased candidate)
+## 0.1.1.1
 
 - On POSIX, the first Ctrl-C starts one ten-second shutdown budget for
   opted-in local scratch and residency runs, including `run all`. Repeated
