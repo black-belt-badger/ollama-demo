@@ -13,6 +13,7 @@ stack_plan=stack.yaml
 plan_options=()
 pair_options=()
 candidate=
+python_guard=false
 while (( $# > 0 )); do
   case $1 in
     --lts-25.3)
@@ -38,6 +39,9 @@ while (( $# > 0 )); do
       fi
       candidate=$(realpath -- "$2")
       shift
+      ;;
+    --python-guard)
+      python_guard=true
       ;;
     *)
       printf 'Unsupported verifier argument: %s\n' "$1" >&2
@@ -94,9 +98,14 @@ snapshot_revision() {
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 root=$(pwd -P)
+checkout=$root
 revision=
 if [[ $(git rev-parse --show-toplevel 2>/dev/null) == "$root" ]]; then
   revision=$(git rev-parse --verify HEAD 2>/dev/null || true)
+fi
+if "$python_guard" && [[ -z $revision || -n $candidate ]]; then
+  printf '%s\n' 'The Python guard requires a Git checkout and freshly built archives.' >&2
+  exit 1
 fi
 if [[ -v EXPECTED_SHA ]]; then
   if [[ -z $revision || $revision != "$EXPECTED_SHA" ]]; then
@@ -202,6 +211,10 @@ verify_archive() (
 verify_archive "$work/cabal"
 if [[ -z $candidate ]]; then
   verify_archive "$work/stack"
+fi
+if "$python_guard"; then
+  bash "$checkout/ci/python-guard.sh" "$work/cabal/$prefix.tar.gz" "$work/stack/$prefix.tar.gz" \
+    | tee "$work/python-guard.jsonl"
 fi
 
 run_tests
