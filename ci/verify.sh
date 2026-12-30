@@ -9,9 +9,17 @@ for variable in "${!HSPEC_@}"; do
 done
 
 stack_options=()
+stack_plan=stack.yaml
+plan_options=()
+pair_options=()
 candidate=
 while (( $# > 0 )); do
   case $1 in
+    --lts-25.3)
+      stack_plan=stack-lts-25.3.yaml
+      plan_options=(--lts-25.3)
+      pair_options=(--hackage)
+      ;;
     --system-ghc|--no-install-ghc|--compiler=?*)
       stack_options+=("$1")
       ;;
@@ -104,7 +112,7 @@ if [[ -v EXPECTED_SHA ]]; then
 fi
 
 stack_project() {
-  stack "${stack_options[@]}" --stack-yaml "$PWD/stack.yaml" --lock-file error-on-write "$@"
+  stack "${stack_options[@]}" --stack-yaml "$PWD/$stack_plan" --lock-file error-on-write "$@"
 }
 
 run_tests() {
@@ -202,8 +210,11 @@ run_tests
 (
   cd -- "$work/cabal/unpacked"/ollama-demo-*
   cabal check
-  bash ci/test-doc-links.sh --with-package "${stack_options[@]}"
+  bash ci/test-doc-links.sh --with-package "${plan_options[@]}" "${stack_options[@]}"
   run_tests
+  if [[ $stack_plan == stack-lts-25.3.yaml ]]; then
+    stack_project haddock --no-haddock-deps
+  fi
   install_root=$(stack_project path --local-install-root)
   dist=$(stack_project path --dist-dir)
   mkdir -- "$work/cabal/bin"
@@ -220,8 +231,8 @@ run_tests
       printf 'Demo working tree (HEAD %s)\n' "${revision:-unavailable}"
     fi
     stack_project exec -- ghc --version
-    stack_project exec -- bash ci/check-pair.sh <<< "$graph"
-    sha256sum -- stack.yaml.lock
+    stack_project exec -- bash ci/check-pair.sh "${pair_options[@]}" <<< "$graph"
+    sha256sum -- "$stack_plan.lock"
     (cd -- "$work/cabal" && sha256sum -- "$prefix.tar.gz" bin/ollama-demo)
   } > "$work/cabal/inputs.txt"
   mv -- "$work/cabal/inputs.txt" "$work/cabal/bin/inputs.txt"
