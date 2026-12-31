@@ -1,5 +1,50 @@
 # Verify Ollama Demo
 
+## Verification directories across Ollama
+
+`.github/workflows/` selects the event, revision, compiler and runner setup.
+The package checkout owns the commands those jobs run and the assertions
+they check. Run the package command below from the corresponding checkout
+with its documented toolchain and plans. These links pin the comparison to
+the revisions reviewed for [Demo #101](https://github.com/black-belt-badger/ollama-demo/issues/101).
+
+| Checkout | GitHub Actions and local entry point | Source archive boundary |
+| --- | --- | --- |
+| [Ollama API](https://github.com/black-belt-badger/ollama-api/tree/4ec372b216814fc8031da664f42c991627bbb2e2) | CI checks framing with Quint/TLC, runs the legacy Cabal test job and invokes `./tools/verify-release` for the compiler matrix. The launcher builds the separate verification executable. | The package manifest lists the shipped sources and guides. The checkout launcher stages the archives and checks clean consumers with the selected compiler plan. |
+| [Ollama Client](https://github.com/black-belt-badger/ollama-client/tree/70c5df988f7b086580b3d67962ba77383c051d24) | CI checks stream-reader decisions with Quint/TLC and invokes `./tools/verify-release` through the test-isolation wrapper on GHC 9.10.3. CI enables the pinned grammar probe on that compiler for proposed merges and main pushes. | The manifest includes the guides, examples and consumer source. The separate checkout tool verifies extracted archives and exercises the installed examples. |
+| Ollama Demo | The standard workflow runs `bash ci/verify.sh` on PR head and proposed merge, and again on main pushes. It selects the default plan for GHC 9.10.2 and 9.10.3 and the optional LTS 25.3 plan for 9.12.5. | The manifest and [checked archive inventory](../ci/sdist-files.txt) include the supported scripts, plans and example inputs. The verifier compares Cabal and Stack archives with the checkout and exercises the staged CLI. |
+| [Ollama Brick Demo](https://github.com/black-belt-badger/ollama-brick-demo/tree/9c78d7d30ecd7c360daea50306cd0a1561823ef7) | Its single offline job runs `bash ci/verify.sh`, then checks Cabal and lockfile drift. The script runs `make build`, compares generated design files, checks the starter CLI, tests and runs `stack sdist`. | Its manifest ships `ci/verify.sh`, the Makefile, the Stack plan and lock, and the design inputs and generated examples. |
+
+The original Demo keeps its shell entry point and supporting Haskell
+checkers in `ci/` because callers use them to inspect the installed CLI and
+its source distributions. The libraries keep their maintainers' executables
+and frozen tool plans in `tools/`, separate from each library's ordinary
+dependencies. Brick Demo keeps generation and terminal assertions with
+its own sources.
+
+The libraries and original Demo also keep Copilot instructions, reviewers,
+prompts and session hooks under `.github/`. The Copilot setup workflow runs
+a dependency-only Stack build on manual dispatch or changes to its own
+workflow file. Use the standard CI workflow as package verification evidence.
+Selected contributor instructions may ship with a package when the manifest
+lists them. The Actions definitions and setup workflow run from the checkout.
+
+### Cleanup candidates
+
+- Keep the package entry points stable. Compare archive membership and
+  link-checking helpers before replacing any local implementation. A candidate
+  replacement should accept the same archive and reject an archive with a
+  missing required member or a guide with a broken anchor. Keep the original
+  Demo's CLI assertions alongside its package.
+- Reuse the Brick-specific generation and workflow work already tracked
+  upstream. The shared job can own runner setup and invocation while the
+  Brick caller owns its triggers, toolchain pins and `ci/verify.sh`.
+  Require both an intentional script failure and Cabal or lockfile drift to
+  fail CI before replacing the current job.
+  [Generation handoff](https://github.com/black-belt-badger/ollama-brick-demo/issues/15) ·
+  [Workflow ownership](https://github.com/black-belt-badger/ollama-brick-demo/issues/16) ·
+  [Shared workflow proposal](https://github.com/black-belt-badger/haskell-verification-tools/issues/51)
+
 ## Offline checkout checks
 
 From a Git checkout, run the common patch command for staged and unstaged
