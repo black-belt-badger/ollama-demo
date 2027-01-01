@@ -20,7 +20,7 @@ import System.Environment (getArgs, setEnv, unsetEnv)
 import System.Exit (ExitCode(..), die)
 import System.FilePath ((</>), takeDirectory, takeFileName)
 import System.IO (IOMode(WriteMode), hSetBinaryMode, hSetBuffering, BufferMode(LineBuffering), stdout, withFile)
-import System.IO.Error (ioeGetErrorString, tryIOError)
+import System.IO.Error (ioeGetErrorString, ioeGetFileName, tryIOError)
 import System.Posix.Temp (mkdtemp)
 import System.Process
   ( CreateProcess(..), StdStream(CreatePipe, UseHandle), callProcess, proc, readProcess
@@ -50,7 +50,11 @@ main = do
       Lazy.putStr (encode (object ["observed" .= Map.map observedJSON libraries, "cli" .= cli, "spec" .= spec]) <> "\n")
     ci:options -> either fail (replay ci) (parseOptions options)
     _ -> fail usage
-  either (die . ("Cannot verify archive provenance: " ++) . ioeGetErrorString) pure result
+  case result of
+    Left err -> do
+      let location = maybe "" (++ ": ") (ioeGetFileName err)
+      die ("Cannot verify archive provenance: " ++ location ++ ioeGetErrorString err)
+    Right () -> pure ()
 
 usage :: String
 usage = unlines
