@@ -12,6 +12,8 @@ libraries.
   [Chat walkthrough](https://github.com/black-belt-badger/ollama-demo/blob/256f3bba959ff18db40f060b17fbf8e5688027ef/docs/user/chat-walkthrough.md) follows one request
   across all three packages and covers checkout and installed commands.
 
+The [offline chat example on Side Gig](https://side-gig.tech/ollama-for-haskell/#did-the-whole-answer-arrive) shows why the same partial reply can mean the callback stopped early or the connection dropped.
+
 Use the executable on PATH.
 
 ```bash
